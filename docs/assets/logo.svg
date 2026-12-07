@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Spire Companion seal: an original mark (gold coin, a lone spire with a pennant, a path climbing to it). -->
+  <defs>
+    <radialGradient id="coin" cx=".36" cy=".3" r=".8">
+      <stop offset="0" stop-color="#fde7a0"/><stop offset=".55" stop-color="#f0b93e"/><stop offset="1" stop-color="#b86a1c"/>
+    </radialGradient>
+    <radialGradient id="shine" cx=".35" cy=".22" r=".45">
+      <stop offset="0" stop-color="#fffbe8" stop-opacity=".7"/><stop offset="1" stop-color="#fffbe8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="128" cy="128" r="122" fill="#0b171b"/>
+  <circle cx="128" cy="128" r="114" fill="url(#coin)"/>
+  <circle cx="128" cy="128" r="114" fill="url(#shine)"/>
+  <circle cx="128" cy="128" r="100" fill="none" stroke="#7a4410" stroke-opacity=".45" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
+  <g fill="none" stroke="#1a1206" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 52 110 116h10L106 204h44L136 116h10z"/>
+    <path d="M128 52V32l24 8-24 8"/>
+    <path d="M60 208h136"/>
+    <path d="M119 204v-14a9 9 0 0 1 18 0v14"/>
+  </g>
+  <path d="M62 196c22-4 34-10 50-6" fill="none" stroke="#1a1206" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 12"/>
+</svg>

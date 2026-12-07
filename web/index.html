@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spire Companion</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.28' r='.8'%3E%3Cstop offset='0' stop-color='%23f8dc9c'/%3E%3Cstop offset='.55' stop-color='%23e0a04a'/%3E%3Cstop offset='1' stop-color='%239c4a22'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='12' cy='12' r='11.5' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%231b100a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 10 9.6h1L9.6 18.5h4.8L13 9.6h1z'/%3E%3Cpath d='M6.5 18.8h11'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="side">
+      <div class="brand">
+        <div class="logo" id="logo"></div>
+        <div class="brand-text"><b>Spire Companion</b><small>SLAY THE SPIRE 2 · ANALYTICS</small></div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="side-run" id="sideRun"></div>
+      <div class="side-foot"><span class="live-dot" id="liveDot"></span><span class="txt" id="liveTxt">Connecting…</span></div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="btn ghost icon collapse-btn" id="collapseBtn" title="Collapse sidebar"></button>
+        <div class="page-title"><h1 id="pageTitle"></h1><p id="pageSub"></p></div>
+        <div class="top-actions">
+          <a class="btn sm primary updbtn" id="updBtn" href="#/settings?sec=updates" style="display:none"></a>
+          <div class="jobpill" id="jobPill"><div class="spin"></div><span id="jobTxt"></span></div>
+          <div class="search-trigger" id="searchBtn"></div>
+          <button class="btn" id="jsonBtn" title="See and export this page's data as JSON (J)"></button>
+          <button class="btn icon" id="setBtn" title="Settings"></button>
+        </div>
+      </header>
+      <section class="content" id="content"></section>
+    </main>
+  </div>
+
+  <div class="drawer-bg" id="drawerBg"></div>
+  <aside class="drawer" id="drawer">
+    <div class="dh">
+      <h3 id="drawerTitle"></h3>
+      <div class="spacer"></div>
+      <button class="btn sm" id="dCopyText"></button>
+      <button class="btn sm" id="dCopy"></button>
+      <button class="btn sm primary" id="dDownload"></button>
+      <button class="btn ghost icon" id="dClose"></button>
+    </div>
+    <div class="db"><pre class="code" id="drawerBody"></pre></div>
+  </aside>
+
+  <div class="modal-bg" id="paletteBg">
+    <div class="modal palette">
+      <div class="pi"><span id="palIcon"></span><input id="palInput" placeholder="Search any card, relic or potion…" autocomplete="off"><kbd>Esc</kbd></div>
+      <div class="filters" id="palFilters"></div>
+      <div class="res" id="palRes"></div>
+    </div>
+  </div>
+  <div class="modal-bg" id="detailBg"><div class="modal" id="detail"></div></div>
+
+  <div class="char-wash" id="charWash"></div>
+  <div class="tip" id="tip"></div>
+  <div class="toasts" id="toasts"></div>
+
+  <script src="/icons.js"></script>
+  <script src="/app.js"></script>
+  <script src="/pages.js"></script>
+</body>
+</html>

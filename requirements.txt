@@ -1,0 +1,4 @@
+numpy>=2.0
+pillow>=10.0
+opencv-python-headless>=4.8   # only for the Map Reader (screenshot -> map)
+cryptography>=42      # checks the signature of downloaded updates

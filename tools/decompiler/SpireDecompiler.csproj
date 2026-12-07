@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game-code decompiler bundled with the Windows .exe, so players don't need the .NET SDK or ilspycmd.
+       It is a thin wrapper around ICSharpCode.Decompiler (ILSpy's engine, MIT licence) with the same arguments
+       Spire Companion passes to ilspycmd:  sts-decompile -p -o <out dir> <dll>
+       Build: python tools/build_exe.py   (or: dotnet publish -c Release -r win-x64) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>sts-decompile</AssemblyName>
+    <RootNamespace>SpireDecompiler</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ICSharpCode.Decompiler" Version="9.1.0.7988" />
+  </ItemGroup>
+</Project>

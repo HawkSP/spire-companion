@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" width="1600" height="560">
+  <!-- Original artwork for Spire Companion: night sky, an ember glow, a stone spire and a gold path climbing it. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#132a33"/><stop offset=".55" stop-color="#0e1f26"/><stop offset="1" stop-color="#0a1418"/>
+    </linearGradient>
+    <radialGradient id="ember" cx=".72" cy="-.05" r=".7">
+      <stop offset="0" stop-color="#f08a3c" stop-opacity=".55"/><stop offset=".45" stop-color="#c2502e" stop-opacity=".22"/><stop offset="1" stop-color="#c2502e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="arcane" cx=".08" cy="1.1" r=".65">
+      <stop offset="0" stop-color="#8c50c8" stop-opacity=".35"/><stop offset="1" stop-color="#8c50c8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1d3a43"/><stop offset=".5" stop-color="#2b525c"/><stop offset="1" stop-color="#16303a"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde38a"/><stop offset=".6" stop-color="#f2be45"/><stop offset="1" stop-color="#d98a2b"/>
+    </linearGradient>
+    <radialGradient id="coin" cx=".36" cy=".3" r=".8">
+      <stop offset="0" stop-color="#fde7a0"/><stop offset=".55" stop-color="#f0b93e"/><stop offset="1" stop-color="#b86a1c"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+
+  <rect width="1600" height="560" fill="url(#sky)"/>
+  <rect width="1600" height="560" fill="url(#ember)"/>
+  <rect width="1600" height="560" fill="url(#arcane)"/>
+
+  <!-- stars -->
+  <g fill="#f6e7c0">
+    <circle cx="880" cy="60" r="1.6" opacity=".8"/><circle cx="1010" cy="120" r="1.2" opacity=".6"/><circle cx="1480" cy="70" r="1.8" opacity=".8"/>
+    <circle cx="1540" cy="200" r="1.2" opacity=".6"/><circle cx="760" cy="150" r="1.1" opacity=".5"/><circle cx="1395" cy="150" r="1.4" opacity=".7"/>
+    <circle cx="610" cy="60" r="1.2" opacity=".5"/><circle cx="1290" cy="40" r="1.1" opacity=".6"/>
+  </g>
+  <path d="M1462 112a26 26 0 1 0 22 36 21 21 0 0 1-22-36z" fill="#f6dc9a" opacity=".85"/>
+
+  <!-- distant hills -->
+  <path d="M0 470c160-40 330-52 500-40s300 10 430-18 330-48 670-6V560H0z" fill="#0f232a"/>
+  <path d="M640 520c180-46 360-60 520-48s260 0 440-30V560H640z" fill="#0c1c22"/>
+
+  <!-- the spire -->
+  <g>
+    <ellipse cx="1210" cy="130" rx="90" ry="60" fill="#f08a3c" opacity=".25" filter="url(#soft)"/>
+    <path d="M1210 72 1172 230h16l-30 168h26l-32 162h116l-32-162h26l-30-168h16z" fill="url(#stone)"/>
+    <path d="M1210 72 1248 230h-16l30 168h-26l32 162h-58V72z" fill="#000" opacity=".22"/>
+    <path d="M1172 230h76M1158 398h104" stroke="#3d6a75" stroke-width="3"/>
+    <path d="M1210 72V40" stroke="#e9d3a2" stroke-width="3" stroke-linecap="round"/>
+    <path d="M1210 40l30 10-30 10z" fill="#e8743b"/>
+    <g fill="#f6cf5a" filter="url(#glow)">
+      <rect x="1204" y="150" width="12" height="20" rx="6"/><rect x="1202" y="290" width="16" height="26" rx="8"/><rect x="1200" y="450" width="20" height="32" rx="10"/>
+    </g>
+  </g>
+
+  <!-- the path: rooms climbing to the boss -->
+  <path d="M760 520C840 500 880 440 930 400S1040 350 1068 300 1130 228 1176 206" fill="none" stroke="#f2be45" stroke-width="7" stroke-linecap="round" filter="url(#glow)"/>
+  <path d="M760 520C800 470 900 470 960 450S1060 420 1090 360" fill="none" stroke="#7fb7bf" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round" opacity=".6"/>
+  <g stroke="#0b171b" stroke-width="4">
+    <circle cx="760" cy="520" r="13" fill="#63d2dc"/>
+    <circle cx="930" cy="400" r="13" fill="#e06a5c"/>
+    <circle cx="1068" cy="300" r="13" fill="#8fc77a"/>
+    <circle cx="1176" cy="206" r="15" fill="#f6cf5a"/>
+    <circle cx="960" cy="450" r="10" fill="#1c3239"/><circle cx="1090" cy="360" r="10" fill="#1c3239"/>
+  </g>
+  <g font-family="Palatino Linotype, Book Antiqua, Palatino, Georgia, serif" font-weight="700" font-size="20" fill="#fde7a0" stroke="#0b171b" stroke-width="4" paint-order="stroke">
+    <text x="950" y="392">92%</text><text x="1088" y="292">88%</text><text x="1196" y="200">boss 81%</text>
+  </g>
+
+  <!-- seal + title -->
+  <g transform="translate(92 112)">
+    <circle cx="46" cy="46" r="50" fill="#0b171b"/>
+    <circle cx="46" cy="46" r="45" fill="url(#coin)"/>
+    <g fill="none" stroke="#1a1206" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="translate(-4 -4) scale(.39)">
+      <path d="M128 52 110 116h10L106 204h44L136 116h10z"/><path d="M128 52V32l24 8-24 8"/><path d="M60 208h136"/>
+    </g>
+  </g>
+  <g font-family="Palatino Linotype, Book Antiqua, Palatino, Georgia, serif" font-weight="700">
+    <text x="88" y="300" font-size="96" fill="url(#gold)" stroke="#0b171b" stroke-width="10" paint-order="stroke" letter-spacing="1">Spire Companion</text>
+  </g>
+  <g font-family="Segoe UI, Inter, system-ui, sans-serif">
+    <text x="94" y="350" font-size="27" font-weight="600" fill="#f3ead6">A companion app for Slay the Spire 2.</text>
+    <text x="94" y="390" font-size="21" fill="#a9bdbd">Every card, route, event and shop simulated with your deck while you play.</text>
+  </g>
+  <!-- ornamental rule -->
+  <g transform="translate(94 414)" fill="none" stroke="#e9b949" stroke-linecap="round">
+    <path d="M0 8h170M230 8h170" stroke-opacity=".5"/>
+    <path d="M170 8c8-8 16-8 22 0M230 8c-8-8-16-8-22 0M170 8c8 8 16 8 22 0M230 8c-8 8-16 8-22 0" stroke-opacity=".85"/>
+    <path d="M200 1 207 8 200 15 193 8z" fill="#f6cf5a" stroke="none"/>
+  </g>
+  <g font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="18" font-weight="700">
+    <g transform="translate(94 448)">
+      <path d="M8 0h162l8 8v24l-8 8H8l-8-8V8z" fill="#1c3239" stroke="#63d2dc" stroke-opacity=".6" stroke-width="1.5"/>
+      <text x="89" y="26" text-anchor="middle" fill="#9ff0f5">Combat simulator</text>
+    </g>
+    <g transform="translate(286 448)">
+      <path d="M8 0h146l8 8v24l-8 8H8l-8-8V8z" fill="#1c3239" stroke="#f6cf5a" stroke-opacity=".6" stroke-width="1.5"/>
+      <text x="81" y="26" text-anchor="middle" fill="#f6cf5a">Route strategy</text>
+    </g>
+    <g transform="translate(462 448)">
+      <path d="M8 0h146l8 8v24l-8 8H8l-8-8V8z" fill="#1c3239" stroke="#e06a5c" stroke-opacity=".6" stroke-width="1.5"/>
+      <text x="81" y="26" text-anchor="middle" fill="#f4a89c">Run analytics</text>
+    </g>
+  </g>
+</svg>

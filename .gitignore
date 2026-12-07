@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Everything the app makes on your PC: game data extracted from YOUR install (never commit Mega Crit's
+# assets), caches, your settings and choices, the app window's browser profile, the optional PyPy engine
+data/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# build output (tools/build_exe.py)
+build/
+dist/
+tools/decompiler/bin/
+tools/decompiler/obj/
+
+# test runs
+.pytest_cache/
