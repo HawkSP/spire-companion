@@ -34,6 +34,7 @@ import sts_home
 # Ed25519 public keys allowed to sign releases (base64 of the 32 raw bytes). Empty = automatic install is off and the
 # app only says a new version exists. Add yours with:  python tools/release_key.py new
 TRUSTED_KEYS = [
+    "Cd82i7uYYgpInFEfv02IyTU8nNE9SoMgdgNmDbIu4B8=",
 ]
 
 API = "https://api.github.com/repos/{repo}/releases?per_page=15"
