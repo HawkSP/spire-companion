@@ -25,3 +25,13 @@ jobs:
       - run: python -m pytest -q
         env:
           STS2_NO_GAME: "1"
+
+  mod:
+    # the in-game mod compiles against NuGet packages only (no game files), so it builds here too
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - run: dotnet build mod/SpireCompanion.csproj -c Release -nologo

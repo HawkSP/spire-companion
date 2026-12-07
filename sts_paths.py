@@ -59,8 +59,10 @@ def save_roots():
     return roots + [r for r in default_save_roots() if r.exists() and r not in roots]
 
 
+# <platform>/<account>/profileN/saves, and <platform>/<account>/modded/profileN/saves while any game mod is loaded
 _SAVE_GLOBS = ("current_run.save", "saves/current_run.save", "*/saves/current_run.save", "profile*/saves/current_run.save",
-               "*/profile*/saves/current_run.save", "*/*/profile*/saves/current_run.save")
+               "*/profile*/saves/current_run.save", "*/*/profile*/saves/current_run.save",
+               "*/*/modded/profile*/saves/current_run.save")
 
 
 def find_current_save():
@@ -89,7 +91,7 @@ def history_dirs():
         if root.name == "history":
             out.add(root)
         for g in ("history", "saves/history", "*/saves/history", "profile*/saves/history", "*/profile*/saves/history",
-                  "*/*/profile*/saves/history"):
+                  "*/*/profile*/saves/history", "*/*/modded/profile*/saves/history"):
             out |= set(root.glob(g))
     return sorted(d for d in out if d.is_dir())
 

@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: requirements*.txt
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "9.0.x"
       - run: pip install -r requirements-dev.txt
       - name: Tests (without the game)
         run: python -m pytest -q

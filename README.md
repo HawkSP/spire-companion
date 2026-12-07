@@ -56,6 +56,8 @@ Your deck plays each fight your save has lined up, then the planner works backwa
 ### 🃏 Card picker
 Type in the cards you're offered (a few letters each, `+` for upgraded). Each one is tested *in your deck* over the rest of this act and the next, with its noise, its effect on each act and on the boss, and a straight verdict, including **skip**. When an event lets you take more than one (Room Full of Cheese: 2 of 8), the best **combinations** are tested together, so synergy and overlap show up.
 
+**In the game, too:** with the small in-game mod (Settings → In-game advice → Install), every card reward screen shows each card's value and the best pick right under the cards, without typing anything.
+
 </td>
 </tr>
 <tr>
@@ -217,6 +219,16 @@ Saves are opened read-only, never changed. It goes online for two things only:
   Nothing is downloaded until you press **Install**, and an update is only installed if its signature matches the
   release key built into the app (see `sts_update.py`). Your settings and caches are kept.
 - **MetaBot refresh**: only when you press it.
+</details>
+
+<details><summary><b>The in-game advice (the mod)</b></summary>
+
+**Settings → In-game advice → Install** copies a small mod into the game's `mods` folder. Start the game, accept its mods warning the first time, and restart it. From then on every card reward shows how much each card helps your deck (HP saved per fight) under the card, and which one to take. Spire Companion has to be running; the mod finds it through `%LOCALAPPDATA%\SpireCompanion\link.json`, which holds a random key that changes every launch, and talks to it only on your own PC.
+
+- It uses the game's own mod loader (no Overwolf, nothing injected), only reads the game and changes nothing. Its manifest says it doesn't affect gameplay, so co-op partners don't need it.
+- While any mod is loaded, the game keeps separate "modded" saves (it copies your saves over the first time). Spire Companion reads whichever you played last. **Remove** in the same panel takes the mod out again.
+- If Windows won't let the app write to the game's folder, copy `SpireCompanion.dll` and `SpireCompanion.json` from the app's `_internal\mod` folder into `<game>\mods\SpireCompanion` by hand.
+- After a game update, if the reward screen has changed, the mod switches itself off and says so in the game's log, rather than crashing the game.
 </details>
 
 <details><summary><b>How accurate is it?</b></summary>

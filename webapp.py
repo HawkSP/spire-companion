@@ -48,6 +48,8 @@ import sts_sim as S  # noqa: E402
 import sts_home  # noqa: E402
 import sts_update as UP  # noqa: E402
 import sts_patch  # noqa: E402
+import sts_link as LINK  # noqa: E402
+import sts_mod  # noqa: E402
 
 VERSION = sts_home.VERSION
 MARKUP = re.compile(r"\[/?[a-z_]+(?:=[^\]]*)?\]")
@@ -439,7 +441,7 @@ def start_job(kind, fn, label, params=None):
         return jid
     jid = uuid.uuid4().hex[:10]
     job = {"id": jid, "kind": kind, "label": label, "status": "running", "log": [], "result": None,
-           "error": None, "started": time.time(), "ended": None}
+           "error": None, "started": time.time(), "ended": None, "params": params}
     JOBS[jid] = job
     RUNNING[kind] = jid
     stop = threading.Event()
@@ -497,8 +499,10 @@ def job_offer(params):
     cards = list(dict.fromkeys(cards))[:12]
     take = max(1, min(3, int(params.get("take") or 1), len(cards)))
 
+    live = LINK.clean_live(params.get("live")) if params.get("live") else None
+
     def fn(log, stop):
-        sv = need_save()
+        sv = LINK.merge_live(need_save(), live)       # from the in-game mod: your deck as it is right now
         p = sv["players"][0]
         deck = sts_guide.Deck(ST.gd, p)
         rules = {}
@@ -588,7 +592,7 @@ def settings_payload():
     st = CFG.load()
     return {"settings": {k: st[k] for k in CFG.DEFAULTS}, "engine": sts_pool.engine(), "engine_note": sts_pool.engine_note(), "frozen": sts_home.FROZEN,
             "data_dir": str(sts_home.DATA), "version": sts_home.VERSION, "update": update_public(),
-            "update_repo": sts_home.UPDATE_REPO, "update_signed": bool(UP.TRUSTED_KEYS),
+            "update_repo": sts_home.UPDATE_REPO, "update_signed": bool(UP.TRUSTED_KEYS), "link": LINK.status(), "mod": mod_status(),
             "pypy_installed": sts_pool.PYPY.exists(), "cpus": os.cpu_count() or 1, "threads_auto": CFG.threads(),
             "depths": [{"depth": d, "name": n, "text": t, "beam": CFG.DEPTH_BEAM[d]} for d, (n, t) in CFG.DEPTH_INFO.items()],
             "precisions": [{"value": v, "name": n} for v, n in CFG.PRECISION.items()],
@@ -941,6 +945,8 @@ class Handler(BaseHTTPRequestHandler):
         own = {f"127.0.0.1:{port}", f"localhost:{port}"}
         if (self.headers.get("Host") or "").lower() not in own:
             return "unexpected Host header"
+        if urlparse(self.path).path.startswith("/api/link/") and not LINK.authorised(self.headers):
+            return "missing or wrong link token"
         if post:
             origin = (self.headers.get("Origin") or "").lower()
             if origin and origin not in {"http://" + h for h in own}:
@@ -1018,6 +1024,10 @@ class Handler(BaseHTTPRequestHandler):
         if ep == "history_run":
             d = history_run_payload(q.get("id", "latest"))
             return self._send(200 if d else 404, d or {"error": "no such run"})
+        if ep == "link/hello":
+            return self._send(200, {"app": VERSION, "ready": ST.gd is not None, "found": ST.save is not None})
+        if ep.startswith("link/job/"):
+            return self._send(*link_job(ep[9:]))
         if ep.startswith("job/"):
             j = JOBS.get(ep[4:])
             if not j:
@@ -1045,6 +1055,22 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "unknown job"})
                 fn, label = JOB_KINDS[kind]
                 return self._send(200, {"id": start_job(kind, fn(body), body.get("label") or label, body)})
+            if ep in ("mod/install", "mod/remove"):
+                try:
+                    if ep == "mod/remove":
+                        LINK.withdraw()
+                        res = sts_mod.remove()
+                    else:
+                        res = sts_mod.install()
+                        LINK.publish(self.server.server_address[1])    # the link copy in the mod's folder
+                    return self._send(200, res)
+                except PermissionError:
+                    return self._send(500, {"error": "Windows didn't allow writing to the game's folder. Run Spire Companion as "
+                                                     "administrator once, or copy the mod in by hand (see the README)."})
+                except RuntimeError as e:
+                    return self._send(500, {"error": str(e)})
+            if ep == "link/offer":
+                return self._send(*link_offer(body))
             if ep == "settings":
                 return self._send(200, save_settings(body))
             if ep == "patch/seen":
@@ -1077,6 +1103,48 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "unknown endpoint"})
         except Exception as e:
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+
+# --------------------------------------------------------------------------- #
+# The in-game mod (sts_link.py, mod/)
+# --------------------------------------------------------------------------- #
+def mod_status():
+    try:
+        return sts_mod.status()
+    except Exception as e:
+        return {"game_found": False, "error": str(e)}
+
+
+def link_offer(body):
+    """The card reward screen just opened in the game: rank its cards against your live deck."""
+    LINK.seen(body)
+    if not ST.gd:
+        return 200, {"error": "Spire Companion is still reading the game data."}
+    if not ST.save:
+        return 200, {"error": "Spire Companion hasn't found your run's save yet."}
+    cards = LINK.clean_cards(body.get("cards"), 12)
+    if not cards:
+        return 400, {"error": "no cards"}
+    params = {"cards": cards, "take": 1, "live": LINK.clean_live(body.get("live")), "from": "game"}
+    running = RUNNING.get("offer")
+    if running and JOBS[running]["status"] == "running" and JOBS[running].get("params") != params:
+        STOPS[running].set()                     # a reroll, or a new reward: the old question no longer matters
+        RUNNING.pop("offer", None)
+    fn, label = JOB_KINDS["offer"]
+    return 200, {"job": start_job("offer", fn(params), "Ranking the cards on screen in the game", params)}
+
+
+def link_job(jid):
+    j = JOBS.get(jid)
+    if not j:
+        return 404, {"error": "no such job"}
+    out = {"status": j["status"], "error": j["error"], "progress": j["log"][-1] if j["log"] else ""}
+    r = j.get("result")
+    if j["status"] == "done" and r:
+        out.update(verdict=r["verdict"], pick=r.get("pick"), ties=r.get("ties") or [], text=r.get("verdict_text"),
+                   rows=[{"id": x["id"], "upg": 1 if x["upg"] else 0, "name": x["name"], "sim": x["sim"], "noise": x["noise"]}
+                         for x in r["rows"]])
+    return 200, out
 
 
 # --------------------------------------------------------------------------- #
@@ -1124,6 +1192,7 @@ def main():
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print(f"Spire Companion running at {url}")
+    LINK.publish(srv.server_address[1])            # for the in-game mod
     proc = None if "--no-open" in args else open_window(url, "--browser" in args)
     UP.cleanup()                               # leftovers of a finished update
     check_updates_later()
@@ -1155,6 +1224,7 @@ def main():
             break
         if not ST.heartbeats and time.time() - t0 > 180:
             break
+    LINK.withdraw()
     srv.shutdown()
     for ev in STOPS.values():
         ev.set()

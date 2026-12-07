@@ -43,12 +43,16 @@ def history_dirs():
 
 
 def run_files():
-    out = []
+    """Every finished run once. The game copies the whole history into a "modded" folder the first time a mod is
+    loaded, so the same run can be in two places: keep the newer copy."""
+    best = {}
     for d in history_dirs():
         prof = d.parent.parent.name
         for f in d.glob("*.run"):
-            out.append((f, prof))
-    return out
+            k = (prof, f.name)
+            if k not in best or f.stat().st_mtime > best[k][0].stat().st_mtime:
+                best[k] = (f, prof)
+    return list(best.values())
 
 
 def _read(path):

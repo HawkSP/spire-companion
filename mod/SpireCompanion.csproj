@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Spire Companion's in-game mod for Slay the Spire 2 (the game's own mod loader, no Overwolf, no injection).
+       It only reads what is on screen and shows Spire Companion's advice next to it; it changes nothing in the game,
+       so its manifest says "affects_gameplay": false and co-op partners don't need it.
+
+       It reaches the game's classes by name at runtime instead of compiling against sts2.dll, so it builds anywhere
+       (GitHub's release machine has no copy of the game) and a game update can't stop it from loading.
+       Build: python tools/build_mod.py [install] -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <AssemblyName>SpireCompanion</AssemblyName>
+    <RootNamespace>SpireCompanion</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.2</Version>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <DebugType>none</DebugType>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the same versions the game ships; the game provides both at runtime, so neither is copied -->
+    <PackageReference Include="GodotSharp" Version="4.5.1" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="SpireCompanion.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

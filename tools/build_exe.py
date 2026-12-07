@@ -1,10 +1,10 @@
 """Build the Windows release: dist/Spire Companion/Spire Companion.exe and dist/SpireCompanion-<version>-windows.zip.
 
     pip install -r requirements-dev.txt
-    python tools/build_exe.py            # needs the .NET 8+ SDK once, for the bundled decompiler
+    python tools/build_exe.py            # needs the .NET 9 SDK, for the bundled decompiler and the in-game mod
 
 What's inside the zip: the app (Python and its packages, frozen with PyInstaller), the web UI, the demo run, the map
-reader's icon outlines, and sts-decompile.exe (ILSpy's decompiler engine, self-contained) so players need neither
+reader's icon outlines, the in-game mod (installed from Settings), and sts-decompile.exe (ILSpy's decompiler engine, self-contained) so players need neither
 Python nor .NET. Third-party licences go in licenses/. Nothing from the game is included.
 """
 import importlib.metadata as md
@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import sts_home  # noqa: E402
+import build_mod  # noqa: E402
 
 NAME = "Spire Companion"
 BUILD, DIST = ROOT / "build", ROOT / "dist"
@@ -79,7 +80,8 @@ def licenses(out):
 
 def pyinstaller():
     sep = ";"
-    data = [(ROOT / "web", "web"), (ROOT / "demo", "demo"), (ROOT / "templates", "templates"), (DECOMP.parent, "decompiler")]
+    data = [(ROOT / "web", "web"), (ROOT / "demo", "demo"), (ROOT / "templates", "templates"), (DECOMP.parent, "decompiler"),
+            (build_mod.OUT, "mod")]
     # the simulator's source, read by sts_patch to tell which relics take their numbers from the game
     data += [(p, "sources") for p in [ROOT / "sts_sim.py", *sorted(ROOT.glob("sts_char_*.py"))]]
     hidden = ["sts_char_ironclad", "sts_char_silent", "sts_char_necrobinder", "sts_char_regent", "tkinter", "tkinter.filedialog"]
@@ -120,6 +122,7 @@ if __name__ == "__main__":
     if sys.platform != "win32":
         raise SystemExit("The .exe is built on Windows (GitHub's release workflow does it for you).")
     decompiler()
+    build_mod.build()
     icon()
     pyinstaller()
     package()

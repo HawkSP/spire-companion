@@ -22,3 +22,5 @@ tools/decompiler/obj/
 
 # test runs
 .pytest_cache/
+mod/bin/
+mod/obj/

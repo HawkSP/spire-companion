@@ -1267,6 +1267,7 @@ definePage({
           ${panel('Automation', 'refresh', `<div class="col" style="gap:10px">
             ${toggle('aStrat', 'Plan the route strategy automatically when I move (Overview + Routes)', App.settings.autoStrategy !== false)}
             ${toggle('aRoutes', 'Re-run “Every path” when I move on the map', App.settings.autoRoutes !== false)}</div>`)}
+          <div id="modPanel">${this.modPanel(d)}</div>
           <div id="updPanel">${this.updatePanel(d)}</div>
           ${panel('About', 'info', `<div class="small muted">Spire Companion ${esc(d.version || '')} · running on ${esc(d.engine)}${d.engine_note ? ' (PyPy stopped)' : ''} · ${d.cpus} CPU cores.<br>Your settings and caches are kept in <code>${esc(d.data_dir || 'data')}</code>.</div>`)}
         </div>
@@ -1302,8 +1303,40 @@ definePage({
       catch (e) { $('#benchOut', el).innerHTML = errorBox(e); }
     };
     this.bindUpdates(el);
+    this.bindMod(el);
     if (hashQ().get('sec') === 'updates') setTimeout(() => { const u = $('#updates', el); u && u.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
     setPageData(d, '', 'settings');
+  },
+  modPanel(d) {
+    const m = d.mod || {}, L = d.link || {};
+    const mins = L.last ? Math.max(0, Math.round((Date.now() / 1000 - L.last) / 60)) : null;
+    let state;
+    if (!m.game_found) state = `<span class="neg">${icon('alert')} Slay the Spire 2 wasn't found. Set its folder under Folders.</span>`;
+    else if (!m.installed && !m.available) state = `<span class="dim">This copy of the app doesn't include the mod${d.frozen ? '' : ' (build it with <code>python tools/build_mod.py</code>)'}.</span>`;
+    else if (!m.installed) state = `<span class="dim">Not installed.</span>`;
+    else if (L.connected) state = `<span class="pos">${icon('check')} Installed (v${esc(m.installed)}) and working: the game last asked for advice ${mins ? mins + ' min ago' : 'just now'}.</span>`;
+    else state = `<span>${icon('check')} Installed (v${esc(m.installed)}). Start the game (or restart it if it's running), accept its mods warning the first time, and open a card reward.</span>`;
+    const btn = m.available && (!m.installed || m.update)
+      ? `<button class="btn primary" id="modInstall">${icon('download')}${m.update ? `Update the mod to v${esc(m.available)}` : 'Install the mod'}</button>` : '';
+    const rm = m.installed ? `<button class="btn ghost" id="modRemove">${icon('trash')}Remove it</button>` : '';
+    return panel('In-game advice', 'sparkles', `<div class="col" style="gap:10px">
+      <p class="muted small" style="margin:0">A small mod for the game's own mod loader. On every card reward it shows how much each card would help
+        your deck (HP saved per fight) right under the card, and which one to take. It only reads the game, changes nothing,
+        and doesn't affect co-op. Spire Companion has to be running.</p>
+      <div class="small">${state}</div>${btn || rm ? `<div class="row" style="gap:8px">${btn}${rm}</div>` : ''}
+      <div id="modOut"></div>
+      <p class="small dim" style="margin:0">While any mod is loaded the game keeps separate “modded” saves (it copies your saves over the first time);
+        Spire Companion reads whichever you played last. Remove the mod to go back.</p></div>`, { id: 'mod' });
+  },
+  bindMod(el) {
+    const redraw = async () => { this.d = await API.get('settings'); $('#modPanel', el).innerHTML = this.modPanel(this.d); this.bindMod(el); };
+    const act = (id, ep, ok) => { const b = $(id, el); if (b) b.onclick = async () => {
+      b.disabled = true;
+      try { await API.post(ep, {}); toast(ok, 'ok'); await redraw(); }
+      catch (e) { $('#modOut', el).innerHTML = errorBox(e); b.disabled = false; }
+    }; };
+    act('#modInstall', 'mod/install', 'Mod installed: restart the game to load it');
+    act('#modRemove', 'mod/remove', 'Mod removed: restart the game');
   },
   updatePanel(d) {
     const u = d.update, st = d.settings;

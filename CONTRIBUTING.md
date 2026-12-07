@@ -15,7 +15,13 @@ python webapp.py --demo                         # the app with the bundled sampl
 You'll need the game installed and ILSpy (`dotnet tool install -g ilspycmd --version 9.1.0.7988`) once.
 
 **Building the Windows release:** `pip install -r requirements-dev.txt`, then `python tools/build_exe.py` (needs the
-.NET 8+ SDK for the bundled decompiler in `tools/decompiler/`). It writes `dist/SpireCompanion-<version>-windows.zip`.
+.NET 9 SDK for the bundled decompiler in `tools/decompiler/` and the in-game mod in `mod/`). It writes
+`dist/SpireCompanion-<version>-windows.zip`.
+
+**The in-game mod** (`mod/`, C#): `python tools/build_mod.py install` builds it and copies it into your game's `mods`
+folder (`remove` takes it out). It finds the game's classes by name instead of compiling against the game's DLL, so it
+builds without the game; check the names still exist after a game update (the game's log says if the mod turned
+itself off). The app side is `sts_link.py` (the token-protected `/api/link/...` endpoints) and `sts_mod.py` (install).
 Pushing a tag like `v0.9.0` makes GitHub build the same zip and attach it to a draft release; the version lives in
 `sts_home.py` and must match the tag.
 

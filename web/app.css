@@ -570,6 +570,7 @@ table.t.compact td { padding: 9px 5px; }
 .dnum { width: 48px; height: 48px; border-radius: 12px; background: var(--grad); display: grid; place-items: center; font: 900 24px var(--font-d); color: #fff; flex: none; }
 .pathrow + .pathrow { margin-top: 12px; }
 .pathrow .small svg { width: 13px; height: 13px; vertical-align: -2px; }
+#mod .small svg, #updates .small svg { width: 14px; height: 14px; vertical-align: -2px; flex: none; }
 code { font-family: var(--mono); font-size: 12px; background: var(--panel3); padding: 1px 6px; border-radius: 6px; }
 
 body.demo .brand-text small::after { content: " · DEMO"; color: var(--gold); font-weight: 800; }
