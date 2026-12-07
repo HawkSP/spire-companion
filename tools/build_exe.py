@@ -103,7 +103,7 @@ def package():
         "Double-click \"Spire Companion.exe\". It finds Slay the Spire 2 and your saves by itself; if not, use\n"
         "Settings > Folders. Try it without a save:  \"Spire Companion.exe\" --demo\n\n"
         "Windows may say \"Windows protected your PC\" the first time, because the app isn't code-signed.\n"
-        "Click \"More info\" > \"Run anyway\". The source code is at the project's GitHub page.\n\n"
+        "Click \"More info\" > \"Run anyway\". The source code is at https://github.com/HawkSP/spire-companion\n\n"
         "Your settings and caches are kept in %LOCALAPPDATA%\\SpireCompanion, so updating or deleting this folder\n"
         "never loses them. The app only reads your save files; it never changes them.\n", encoding="utf-8")
     z = DIST / f"SpireCompanion-{sts_home.VERSION}-windows.zip"

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 VERSION = "0.9.0"                      # the app's version: the .exe, release zips and the update check use this
-UPDATE_REPO = ""                       # "owner/name" on GitHub: where the app looks for new releases ("" = never)
+UPDATE_REPO = "HawkSP/spire-companion"   # "owner/name" on GitHub: where the app looks for new releases ("" = never)
 FROZEN = bool(getattr(sys, "frozen", False))
 APP = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 if os.environ.get("STS2_DATA_DIR"):
