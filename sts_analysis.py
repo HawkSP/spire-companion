@@ -309,6 +309,42 @@ def map_acts(run, build, weights, label="", fn=None):
     return combined, per_act
 
 
+class _Memo:
+    """Results of fight batches already simulated this session, keyed on the exact job (deck, act, fights, seed, depth,
+    ...). The simulator is seeded, so the same job gives the same answer: a second page of an event, the same deck at
+    the next screen, or a re-ask reuses them instead of fighting again."""
+    MAX = 6000
+
+    def __init__(self):
+        import collections
+        import hashlib
+        import threading
+        self.d = collections.OrderedDict()
+        self.lock = threading.Lock()
+        self.hits = self.misses = 0
+        self._h = hashlib.blake2b
+
+    def key(self, job):
+        return self._h(repr(_unpack(job)).encode(), digest_size=16).digest()
+
+    def get(self, k):
+        with self.lock:
+            r = self.d.get(k)
+            if r is not None:
+                self.d.move_to_end(k)
+            return r
+
+    def put(self, k, r):
+        with self.lock:
+            self.d[k] = r
+            self.d.move_to_end(k)
+            while len(self.d) > self.MAX:
+                self.d.popitem(last=False)
+
+
+MEMO = _Memo()
+
+
 class Runner:
     def __init__(self, log=print, workers=None):
         self.log = log
@@ -324,21 +360,41 @@ class Runner:
         if self.pool:
             self.pool.shutdown(wait=True)
 
-    def map(self, jobs, label="", fn=None):
+    def map(self, jobs, label="", fn=None, cache=True):
         fn = fn or _job
         t0 = time.time()
-        if self.pool:
-            try:
-                out = list(self.pool.map(fn, jobs, chunksize=1))
-            except Exception as e:  # pool could not start: go serial
-                self.log(f"(parallel failed: {e}; running serially)")
-                self.pool = None
-                out = [fn(j) for j in jobs]
-        else:
-            out = [fn(j) for j in jobs]
+        memo = cache and fn in (_job, _job_full)
+        if memo:                                   # fight batches: reuse any already simulated this session
+            jobs = list(jobs)
+            keys = [MEMO.key(j) for j in jobs]
+            full = [MEMO.get(k) for k in keys]
+            todo = [i for i, r in enumerate(full) if r is None]
+            res = self._run(_job_full, [jobs[i] for i in todo])
+            for i, r in zip(todo, res):
+                full[i] = r
+                MEMO.put(keys[i], r)
+            MEMO.hits += len(jobs) - len(todo)
+            MEMO.misses += len(todo)
+            out = [dict(r, by_kind=dict(r.get("by_kind") or {})) if fn is _job_full else r["hp_lost"] for r in full]
+            if label:
+                reused = f" ({len(jobs) - len(todo)} reused)" if len(todo) < len(jobs) else ""
+                self.log(f"{label}: {len(todo)} decks simulated in {time.time() - t0:.0f}s{reused}")
+            return out
+        out = self._run(fn, jobs)
         if label:
             self.log(f"{label}: {len(jobs)} decks simulated in {time.time() - t0:.0f}s")
         return out
+
+    def _run(self, fn, jobs):
+        if not jobs:
+            return []
+        if self.pool:
+            try:
+                return list(self.pool.map(fn, jobs, chunksize=1))
+            except Exception as e:  # pool could not start: go serial
+                self.log(f"(parallel failed: {e}; running serially)")
+                self.pool = None
+        return [fn(j) for j in jobs]
 
 
 def job(deck, ctx, n, seed=7, energy=3, slots=3, relics=("RELIC.CRACKED_CORE",), kinds=None, relic_maxhp=True,

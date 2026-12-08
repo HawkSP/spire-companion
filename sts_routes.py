@@ -52,6 +52,26 @@ def _snake(cls):
     return re.sub(r"(?<!^)(?=[A-Z])", "_", cls).upper()
 
 
+def fur_coat_rooms(save):
+    """Fur Coat marks 8 random combats of one act: enemies there have 1 HP. The relic keeps the marked rooms in your
+    save (props FurCoatCoordRows/Cols for act FurCoatActIndex). Returns {(row, col)} for the current act, else empty."""
+    for r in (save.get("players") or [{}])[0].get("relics") or []:
+        if r.get("id") != "RELIC.FUR_COAT":
+            continue
+        props = r.get("props") or {}
+        arr = {x.get("name"): x.get("value") or [] for x in props.get("int_arrays") or []}
+        ints = {x.get("name"): x.get("value") for x in props.get("ints") or []}
+        if ints.get("FurCoatActIndex") != save.get("current_act_index"):
+            return set()
+        return set(zip(arr.get("FurCoatCoordRows", []), arr.get("FurCoatCoordCols", [])))
+    return set()
+
+
+def one_hp(monsters):
+    """The same encounter with every enemy at 1 HP (a Fur Coat room)."""
+    return [dict(m, hp=1) for m in monsters]
+
+
 def build_context(save, analysis=None):
     gd = G.load(lambda *a: None)
     enc = E.load(lambda *a: None)
@@ -113,6 +133,7 @@ def build_context(save, analysis=None):
             "floor0": EV.floor_now(save),
             "grab_bag": {k: list(v) for k, v in ((p.get("relic_grab_bag") or {}).get("relic_id_lists") or {}).items()},
             "pot_odds0": (p.get("odds") or {}).get("potion_reward_odds_value", 0.4),
+            "fur": fur_coat_rooms(save),
             "rare_offset": (p.get("odds") or {}).get("card_rarity_odds_value", 0.0),
             "beam": A.current_beam()}
     try:
@@ -507,8 +528,9 @@ def run_path(ctx, types, seed):
     removal_cost = 100 if ctx["asc"] >= 6 else 75
     step = 50 if ctx["asc"] >= 6 else 25
 
-    def hallway():
+    def hallway(fur=False):
         m = ctx["normals"][st["ni"] % len(ctx["normals"])]
+        m = one_hp(m) if fur else m
         st["ni"] += 1
         if not _fight(ctx, st, rng, m, "normal"):
             return False
@@ -517,6 +539,8 @@ def run_path(ctx, types, seed):
         return True
 
     for i, t in enumerate(types):
+        fur = t.endswith("_fur")               # a Fur Coat room: every enemy has 1 HP
+        t = t[:-4] if fur else t
         if t == "unknown":                     # the game's ? room roll
             u = st["uodds"]
             r = rng.random()
@@ -531,9 +555,10 @@ def run_path(ctx, types, seed):
             for kind in base:
                 u[kind] = base[kind] if kind == t else u[kind] + base[kind]
         if t == "monster":
-            ok = hallway()
+            ok = hallway(fur)
         elif t == "elite":
             m = ctx["elites"][st["ei"] % len(ctx["elites"])]
+            m = one_hp(m) if fur else m
             st["ei"] += 1
             ok = _fight(ctx, st, rng, m, "elite")
             if ok:
@@ -625,7 +650,9 @@ def plan(save, analysis=None, n=N_RUNS, log=print, stop=lambda: False):
             firsts.setdefault(pth[0], pth)
         keep += [tuple(v) for v in firsts.values()]
         paths = [list(x) for x in dict.fromkeys(keep)][:MAX_PATHS + len(firsts)]
-    types = [[nodes[k]["type"] for k in pth] for pth in paths]
+    fur = ctx.get("fur") or set()
+    types = [[nodes[k]["type"] + ("_fur" if k in fur and nodes[k]["type"] in ("monster", "elite") else "") for k in pth]
+             for pth in paths]
     chunk = 40
     jobs = []
     for pi, ts in enumerate(types):

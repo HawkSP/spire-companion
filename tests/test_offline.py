@@ -170,3 +170,45 @@ def test_worker_modules_import_without_numpy():
                    [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             bad = [m for m in mods if m.split(".")[0] in ("numpy", "cv2", "PIL")]
             assert not bad, f"{name} imports {bad} at the top"
+
+
+def test_rest_and_plain_events_skip_removal_sims():
+    """Removal gains only order removals and price gold: options that do neither don't pay for them."""
+    import sts_events as EV
+    assert not EV.needs_removals(EV.rest_options(["HEAL", "SMITH", "LIFT"], 20, set()))
+    assert EV.needs_removals(EV.rest_options(["HEAL", "COOK"], 20, set()))
+    assert EV.needs_removals([{"ops": [("gold", -50)]}])
+    assert not EV.needs_removals([{"ops": [("hp", -5), ("maxhp", 3)]}])
+
+
+def test_fight_batches_are_reused(monkeypatch):
+    """The same seeded batch twice is simulated once (a second page of an event, the same deck on the next screen)."""
+    import sts_analysis as A
+    calls = []
+
+    def fake(fn, jobs):
+        calls.extend(jobs)
+        return [{"hp_lost": float(j[3]), "by_kind": {}} if fn is A._job_full else float(j[3]) for j in jobs]
+    monkeypatch.setattr(A, "MEMO", A._Memo())
+    run = A.Runner(lambda *a: None)
+    monkeypatch.setattr(run, "_run", fake)
+    deck = [("CARD.ZAP", False)]
+    jobs = [A.job(deck, {"act": 0, "maxhp": 70}, n, seed=3) for n in (10, 20)]
+    assert run.map(jobs) == [10.0, 20.0] and len(calls) == 2
+    assert run.map(jobs, fn=A._job_full)[1]["hp_lost"] == 20.0 and len(calls) == 2      # all reused
+    assert run.map(jobs[:1] + [A.job(deck, {"act": 0, "maxhp": 70}, 10, seed=4)]) == [10.0, 10.0] and len(calls) == 3
+    assert run.map(jobs, cache=False) == [10.0, 20.0] and len(calls) == 5
+
+
+def test_fur_coat_rooms_come_from_the_save():
+    """Fur Coat keeps its 8 marked rooms in the save; they count only in the act they were marked for."""
+    import sts_routes as RT
+    coat = {"id": "RELIC.FUR_COAT", "props": {
+        "bools": [{"name": "FurCoatCoordsSet", "value": True}],
+        "int_arrays": [{"name": "FurCoatCoordCols", "value": [4, 0]}, {"name": "FurCoatCoordRows", "value": [12, 6]}],
+        "ints": [{"name": "FurCoatActIndex", "value": 2}]}}
+    save = {"current_act_index": 2, "players": [{"relics": [{"id": "RELIC.ANCHOR"}, coat]}]}
+    assert RT.fur_coat_rooms(save) == {(12, 4), (6, 0)}
+    assert RT.fur_coat_rooms(dict(save, current_act_index=1)) == set()
+    assert RT.fur_coat_rooms({"current_act_index": 0, "players": [{"relics": []}]}) == set()
+    assert RT.one_hp([{"name": "A", "hp": 40, "moves": []}]) == [{"name": "A", "hp": 1, "moves": []}]

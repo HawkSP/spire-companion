@@ -3,5 +3,5 @@
 
 def warm(i):
     import sts_sim as S
-    S.evaluate(S.starter(), act=i % 3, n=60, seed=900 + i, asc=9)
+    S.evaluate(S.starter(), act=i % 3, n=120, seed=900 + i, asc=9)
     return i

@@ -146,9 +146,11 @@ REMOVAL_CANDIDATES = 4    # the weakest cards in your deck worth simulating a re
 FULL_PASS = 7             # items re-simulated at full precision after the quick look
 
 
-def _with_n(job, n):
+def _with_n(job, n, seed=None):
     j = list(A._unpack(job))
     j[3] = n
+    if seed is not None:
+        j[4] = seed
     return tuple(j)
 
 
@@ -227,12 +229,15 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
             keep = {j for v, j in q[:FULL_PASS] if v > -1.0} | {j for v, j in q[:2]}
             idx = sorted(keep)
             if idx:
-                again = [_with_n(jobs[0], n_full)] + [_with_n(jobs[j], n_full) for j in idx]
+                # only the fights the quick look didn't run (new seed), then combined with the quick ones
+                extra = n_full - n_quick
+                again = [_with_n(jobs[0], extra, kw["seed"] + 1)] + [_with_n(jobs[j], extra, kw["seed"] + 1) for j in idx]
                 out2, _ = A.map_acts(run, lambda a: A.at_act(again, a), weights, "Shop: full precision for the contenders")
+                full = lambda q, x: (q * n_quick + x * extra) / n_full
                 # rescale the full-precision results onto the quick baseline so both sets compare
-                shift = out[0] - out2[0]
+                shift = out[0] - full(out[0], out2[0])
                 for j, v in zip(idx, out2[1:]):
-                    out[j] = v + shift
+                    out[j] = full(out[j], v) + shift
                 screened = {j for v, j in q} - keep
     base = out[0]
     rows = []

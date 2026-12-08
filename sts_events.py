@@ -51,7 +51,7 @@ SEEDS = [73 + 101 * k for k in range(CHUNKS)]
 def _chunk_jobs(cx, deck, relics=None):
     kw = dict(cx.jobkw, relics=relics if relics is not None else cx.relics)
     return [A.job(deck, cx.ctx, A.scaled(NC), **dict(kw, seed=sd)) for sd in SEEDS]
-K_RANDOM = 6           # samples for options with random outcomes
+K_RANDOM = 8           # samples for options with random outcomes: one chunk of fights each, spread over the chunks
 MARKUP = re.compile(r"\[/?[a-z_]+(?:=[^\]]*)?\]")
 RELIC_RARITY_W = {"Common": 0.5, "Uncommon": 0.33, "Rare": 0.17}
 POTION_RARITY_W = {"Common": 0.65, "Uncommon": 0.25, "Rare": 0.10}
@@ -1201,19 +1201,52 @@ def _hp_value(cx, hp0, hp1, mx0, mx1):
     return v
 
 
-def measure(cx, runner):
-    """Base deck + every possible removal: gives HP/fight now, removal gains and what gold is worth."""
-    uniq = sorted(set(cx.removable(cx.deck)))
+GOLD_RELICS = {"RELIC.SEAL_OF_GOLD", "RELIC.ECTOPLASM"}      # relic extras priced in gold
+
+
+def needs_removals(opts):
+    """Whether any option needs the removal gains: to pick the card a remove/transform takes, or to price gold."""
+    for o in opts:
+        for op in o["ops"]:
+            if op[0] in ("remove", "transform", "transform_into", "gold", "gold_all", "est_fn"):
+                return True
+            if op[0] == "relic_id" and op[1] in GOLD_RELICS:
+                return True
+    return False
+
+
+def measure(cx, runner, removals=True):
+    """Base deck (+ every possible removal when an option needs them): gives HP/fight now, removal gains and what gold
+    is worth. The removal gains only order removals and set the gold rate, so with screening on they get one chunk of
+    fights (paired with the base deck's first chunk) instead of all four."""
+    uniq = sorted(set(cx.removable(cx.deck))) if removals else []
+    rc = 1 if A.screening() else CHUNKS
     jobs = _chunk_jobs(cx, cx.deck)
     for cu in uniq:
         d = list(cx.deck)
         d.remove(cu)
-        jobs += _chunk_jobs(cx, d)
+        jobs += _chunk_jobs(cx, d)[:rc]
     out, _ = A.map_acts(runner, lambda a: jobs, A.act_plan(cx.save))   # this act + next act, real encounters
     cx.base_chunks = out[:CHUNKS]
     cx.base_lost = sum(cx.base_chunks) / CHUNKS
-    cx.removal_gain = {cu: cx.base_lost - sum(out[CHUNKS * (i + 1):CHUNKS * (i + 2)]) / CHUNKS for i, cu in enumerate(uniq)}
-    best = max(cx.removal_gain.values(), default=1.0)
+    base_rc = sum(cx.base_chunks[:rc]) / rc
+    cx.removal_gain = {cu: base_rc - sum(out[CHUNKS + rc * i:CHUNKS + rc * (i + 1)]) / rc for i, cu in enumerate(uniq)}
+    if not uniq:
+        return cx.base_lost
+    top = sorted(uniq, key=lambda cu: -cx.removal_gain[cu])[:2]
+    if rc < CHUNKS:
+        # the best of many quick estimates runs high: the two leaders get the other chunks, so the gold rate is fair
+        more = []
+        for cu in top:
+            d = list(cx.deck)
+            d.remove(cu)
+            more += _chunk_jobs(cx, d)[rc:]
+        o2, _ = A.map_acts(runner, lambda a: more, A.act_plan(cx.save))
+        per = CHUNKS - rc
+        for i, cu in enumerate(top):
+            rest = o2[per * i:per * (i + 1)]
+            cx.removal_gain[cu] = (cx.removal_gain[cu] * rc + sum(cx.base_chunks[rc:]) - sum(rest)) / CHUNKS
+    best = max(cx.removal_gain[cu] for cu in top)
     price = (100 + 50 * (cx.p.get("extra_fields") or {}).get("card_shop_removals_used", 0)) if cx.asc >= 6 else 75
     per_gold = max(max(0.5, best) * cx.F / price, cx.card_pick_ev("char", 5) / 85)
     cx.g = min(0.45, max(0.08, 0.35 * per_gold))
@@ -1261,7 +1294,7 @@ def evaluate(save, event_id=None, option_keys=None, relic_ids=None, log=print, a
     if own:
         run.__enter__()
     try:
-        measure(cx, run)
+        measure(cx, run, removals=needs_removals(opts))
         plans = []
         jobs = []
         fjobs = []
@@ -1272,12 +1305,15 @@ def evaluate(save, event_id=None, option_keys=None, relic_ids=None, log=print, a
                                 or (op[0] == "enchant" and op[4] == "random") for op in o["ops"]) else 1
             samples = [realize(o["ops"], cx, random.Random(1000 + 17 * i)) for i in range(k)]
             sj = []
-            for smp in samples:
-                if smp["deck_changed"]:
-                    sj.append(len(jobs))
-                    jobs += _chunk_jobs(cx, smp["deck"], smp["relics"])
-                else:
+            for i, smp in enumerate(samples):
+                if not smp["deck_changed"]:
                     sj.append(None)
+                elif k == 1:                    # one outcome: all chunks, paired with the base deck chunk by chunk
+                    sj.append((len(jobs), None))
+                    jobs += _chunk_jobs(cx, smp["deck"], smp["relics"])
+                else:                           # random outcomes: more outcomes beat more fights per outcome
+                    sj.append((len(jobs), i % CHUNKS))
+                    jobs.append(_chunk_jobs(cx, smp["deck"], smp["relics"])[i % CHUNKS])
             fj = []
             for enc_cls, hp_at in samples[0]["fights"]:
                 mons, kind = _encounter_monsters(cx, enc_cls)
@@ -1298,11 +1334,14 @@ def evaluate(save, event_id=None, option_keys=None, relic_ids=None, log=print, a
         lethal = False
         chunk_d = [[] for _ in range(CHUNKS)]
         for smp, j in zip(samples, sj):
-            if j is not None:
-                ds = [cx.base_chunks[k] - out[j + k] for k in range(CHUNKS)]
+            if j is not None and j[1] is None:
+                ds = [cx.base_chunks[k] - out[j[0] + k] for k in range(CHUNKS)]
                 for k in range(CHUNKS):
                     chunk_d[k].append(ds[k])
                 per = sum(ds) / CHUNKS
+            elif j is not None:
+                per = cx.base_chunks[j[1]] - out[j[0]]
+                chunk_d[j[1]].append(per)
             else:
                 per = 0.0
             parts["deck"].append(per * cx.F)
@@ -1346,10 +1385,10 @@ def evaluate(save, event_id=None, option_keys=None, relic_ids=None, log=print, a
         mean = {k: statistics.mean(v) for k, v in parts.items()}
         total = sum(v for k, v in mean.items() if k != "per")
         noise = 0.0                       # 2 standard errors of the deck part, from the paired chunks
-        if chunk_d[0]:
-            cm = [sum(x) / len(x) for x in chunk_d]
-            mu = sum(cm) / CHUNKS
-            noise = 2 * (sum((x - mu) ** 2 for x in cm) / (CHUNKS - 1)) ** 0.5 / CHUNKS ** 0.5 * cx.F
+        cm = [sum(x) / len(x) for x in chunk_d if x]
+        if len(cm) >= 2:
+            mu = sum(cm) / len(cm)
+            noise = 2 * (sum((x - mu) ** 2 for x in cm) / (len(cm) - 1)) ** 0.5 / len(cm) ** 0.5 * cx.F
         unaffordable = any(s["unaffordable"] for s in samples)
         locked = "not enough gold" if unaffordable and any(s["gold"] < 0 for s in samples) else \
                  ("needs a potion" if unaffordable else "")

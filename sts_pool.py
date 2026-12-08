@@ -199,7 +199,13 @@ def warm_up(workers=None):
     """Start the PyPy workers and let their JIT compile the simulator (a few seconds, in the background)."""
     if not pypy_available():
         return
-    n = workers or max(1, (os.cpu_count() or 2) - 1)
+    if not workers:
+        try:
+            import sts_config                          # the Threads setting: the same pool the simulations will use
+            workers = sts_config.threads()
+        except Exception:
+            workers = max(1, (os.cpu_count() or 2) - 1)
+    n = workers
     try:
         get_pypy(n).map(_warm_fn(), [i for i in range(n * 2)])
     except Exception:

@@ -88,12 +88,18 @@ def solve(save, log=print, n=None, rollouts=3000, rest_here=None):
     specs = [("normal", i, mons, ()) for i, mons in enumerate(normals)] + \
             [("elite", i, mons, ()) for i, mons in enumerate(elites)] + \
             [("boss", i, mons, tuple(usable) if i == 0 else ()) for i, mons in enumerate(ctx["bosses"])]
+    # Fur Coat: the marked rooms of this act fight the same encounters with every enemy at 1 HP (one chunk is plenty)
+    fur = {k for k in (ctx.get("fur") or ()) if k in nodes and nodes[k]["type"] in ("monster", "elite")}
+    if fur:
+        specs += [("normal_fur", i, RT.one_hp(mons), ()) for i, mons in enumerate(normals)]
+        if any(nodes[k]["type"] == "elite" for k in fur):
+            specs += [("elite_fur", i, RT.one_hp(mons), ()) for i, mons in enumerate(elites)]
     chunk = 40
     jobs, keys = [], []
     for kind, i, mons, pots in specs:
-        for c0 in range(0, n, chunk):
+        for c0 in range(0, n if not kind.endswith("_fur") else chunk, chunk):
             seeds = list(range(7000 + c0, 7000 + min(n, c0 + chunk)))
-            jobs.append((ctx["deck"], mons, kind if kind != "normal" else "normal", ctx["relics"], list(pots),
+            jobs.append((ctx["deck"], mons, kind.replace("_fur", ""), ctx["relics"], list(pots),
                          M, ctx["energy"], ctx["slots"], seeds, beam))
             keys.append((kind, i))
     with A.Runner(log) as run:
@@ -169,11 +175,16 @@ def solve(save, log=print, n=None, rollouts=3000, rest_here=None):
         Rr = np.choose(idx, [v[2] for v in vals])
         return P, Q, Rr
 
-    def fight_room(kind, ni, ei, cont):
+    def fkey(kind, ni, ei, node=None):
+        """The fight at a room: the next pre-rolled encounter of its kind, at 1 HP in a Fur Coat room."""
+        f = "_fur" if node in fur else ""
+        return ("normal" + f, ni % nN) if kind in ("normal", "monster") else ("elite" + f, ei % nE)
+
+    def fight_room(kind, ni, ei, cont, node=None):
         P, Q, Rr = cont
         if card_heal:
             P, Q, Rr = shift(P, card_heal), shift(Q, card_heal), shift(Rr, card_heal)
-        key = ("normal", ni % nN) if kind == "normal" else ("elite", ei % nE)
+        key = fkey(kind, ni, ei, node)
         bonus = card_r if kind == "normal" else REWARD["elite"] + card_r
         return fight(P, key), fight(Q + bonus * P, key), fight(Rr, key)
 
@@ -183,9 +194,9 @@ def solve(save, log=print, n=None, rollouts=3000, rest_here=None):
             return memo[k]
         t = nodes[node]["type"]
         if t == "monster":
-            v = fight_room("normal", ni, ei, after(node, min(ni + 1, 99), ei))
+            v = fight_room("normal", ni, ei, after(node, min(ni + 1, 99), ei), node)
         elif t == "elite":
-            v = fight_room("elite", ni, ei, after(node, ni, min(ei + 1, 99)))
+            v = fight_room("elite", ni, ei, after(node, ni, min(ei + 1, 99)), node)
         elif t == "rest_site":
             P, Q, Rr = after(node, ni, ei)
             # every option you have here, valued at each HP: Heal / Smith (/ Dig with Shovel / Lift with Girya)
@@ -286,7 +297,7 @@ def solve(save, log=print, n=None, rollouts=3000, rest_here=None):
                     "shop" if r < pu["monster"] + pu["treasure"] + pu["shop"] else "event"
                 hp = min(M, hp + q_heal)
             if t in ("monster", "elite"):
-                key = ("normal", ni % nN) if t == "monster" else ("elite", ei % nE)
+                key = fkey(t, ni, ei, node if nodes[node]["type"] == t else None)   # a ? room's fight isn't marked
                 raw, heal = dist[key]
                 j = rng.integers(len(raw))
                 if raw[j] >= hp:
@@ -357,9 +368,12 @@ def solve(save, log=print, n=None, rollouts=3000, rest_here=None):
 
     fight_stats = []
     for (kind, i), (raw, heal) in sorted(dist.items()):
+        is_fur = kind.endswith("_fur")
+        kind = kind.replace("_fur", "")
         mons = (normals if kind == "normal" else elites if kind == "elite" else ctx["bosses"])[i]
         dead = raw >= 10 ** 6
-        fight_stats.append({"kind": kind, "i": i, "name": " + ".join(dict.fromkeys(_spaced(x["name"]) for x in mons)),
+        name = " + ".join(dict.fromkeys(_spaced(x["name"]) for x in mons)) + (" (Fur Coat room, 1 HP)" if is_fur else "")
+        fight_stats.append({"kind": kind, "i": i, "name": name, "fur": is_fur,
                             "avg_loss": float(np.mean(np.where(dead, M, raw - heal))), "p90": float(np.percentile(np.where(dead, M, raw), 90)),
                             "p_death_full": float(dead.mean())})
     return {

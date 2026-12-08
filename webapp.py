@@ -734,7 +734,7 @@ def job_benchmark(params):
                              tuple(rel), None, asc, False, None, None, CFG.DEPTH_BEAM[d]))
         t0 = time.time()
         with A.Runner(log) as run:
-            out = run.map(jobs, "Benchmark: every depth on " + label, fn=A._job_full)
+            out = run.map(jobs, "Benchmark: every depth on " + label, fn=A._job_full, cache=False)
         per = len(jobs) // len(CFG.DEPTH_BEAM)
         for i, d in enumerate(CFG.DEPTH_BEAM):
             chunk = out[i * per:(i + 1) * per]
