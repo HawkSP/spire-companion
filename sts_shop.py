@@ -166,7 +166,8 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
     deck = [(c, u) for c, u in sc["deck"] if c.split("@")[0] in gd["cards"]]
     p = save["players"][0]
     pots = [x["id"] for x in p.get("potions", [])]
-    free_slots = max(0, p.get("max_potion_slot_count", 3) - len(pots))
+    sozu = "RELIC.SOZU" in sc["relics"]                    # Sozu: you can't obtain potions at all
+    free_slots = 0 if sozu else max(0, p.get("max_potion_slot_count", 3) - len(pots))
     F_raw = fights_left(save)
     F = (1 - 0.96 ** F_raw) / (1 - 0.96)   # later fights count less: the deck keeps improving
     removal_cost = removal_price(save) if removal_cost is None else removal_cost
@@ -187,7 +188,7 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
     plan = []
     for kind, key, price, up in items:
         if kind == "card":
-            jobs.append(A.job(deck + [(key, up)], ctx, n_quick, **kw))
+            jobs.append(A.job(A.with_added(deck, [(key, up)], sc["relics"]), ctx, n_quick, **kw))
             plan.append(("card", key, price, up, len(jobs) - 1))
         elif kind == "relic" and gd["relics"][key]["class"] in S.SIM_RELICS:
             r = dict(kw, relics=tuple(sc["relics"]) + (key,), relic_maxhp=True)
@@ -208,7 +209,7 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
     pot_items = [x for x in plan if x[0] == "potion"]
     pk = dict(kw, kinds=("elite", "boss"))
     pot_base = None
-    if pot_items:
+    if pot_items and not sozu:
         jobs.append(A.job(deck, ctx, n_full, **pk))
         pot_base = len(jobs) - 1
         for i, x in enumerate(plan):
@@ -257,6 +258,9 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
             per = (out[pot_base] - out[j]) if ok else 0.0
             run_v = per
             note = f"{per:+.1f} HP in one elite/boss fight" if ok else "effect not modelled (value unknown)"
+            if sozu:
+                per = run_v = 0.0
+                note = "Sozu: you can't obtain potions"
         name = (gd["cards"].get(key) or gd["relics"].get(key) or gd["potions"].get(key))["name"] + ("+" if up else "")
         rows.append({"kind": kind.rstrip("?"), "id": key, "name": name, "price": price, "per": per,
                      "value": run_v, "note": note, "up": up})
@@ -272,6 +276,14 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
     pos = [r for r in rows if r["value"] > 0 and r["price"] > 0]
     rate = (sum(r["value"] for r in pos) / sum(r["price"] for r in pos)) if pos else 0.1   # what gold buys in a shop
     keep = lambda left: leftover_value(rate, left, outlook)
+    # Maw Bank: 12 gold every floor until you buy anything - the first purchase costs you that income
+    maw = 0.0
+    for r in p.get("relics") or []:
+        if r.get("id") == "RELIC.MAW_BANK" and not any(x.get("name") == "HasItemBeenBought" and x.get("value")
+                                                         for x in (r.get("props") or {}).get("bools") or []):
+            vis = save.get("visited_map_coords") or [{}]
+            floors = max(0, 16 - int(vis[-1].get("row", 0) or 0)) + 17 * outlook.get("later_acts", 0)
+            maw = leftover_value(rate, 12 * floors, outlook)
     # best affordable bundle
     cands = [r for r in rows if r["value"] > 0]
     best = ((), keep(gold))
@@ -280,7 +292,7 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
             cost = sum(r["price"] for r in combo)
             if cost > gold or sum(1 for r in combo if r["kind"] == "potion") > free_slots:
                 continue
-            v = sum(r["value"] for r in combo) + keep(gold - cost)
+            v = sum(r["value"] for r in combo) + keep(gold - cost) - maw
             if v > best[1]:
                 best = (combo, v)
     bundle = list(best[0])
@@ -294,7 +306,7 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
         rel = tuple(sc["relics"])
         for r in bundle:
             if r["kind"] == "card":
-                d.append((r["id"], r.get("up", False)))
+                d.append(A.added((r["id"], r.get("up", False)), sc["relics"]))
             elif r["kind"] == "removal":
                 d.remove(r["card"])
             elif r["kind"] == "relic" and gd["relics"][r["id"]]["class"] in S.SIM_RELICS:
@@ -303,7 +315,7 @@ def evaluate(save, items, gold, removal_cost=None, removal=True, log=print):
             pj = [A.job(d, ctx, n_full, **dict(kw, relics=rel, relic_maxhp=True)), A.job(deck, ctx, n_full, **kw)]
             pr, _ = A.map_acts(run, lambda a: A.at_act(pj, a), weights)
             proj = base - (pr[1] - pr[0])      # same fights for before/after, expressed on the base scale
-    return {"rows": rows, "bundle": bundle, "gold": gold, "base": base, "proj": proj, "F": F_raw, "F_eff": F,
+    return {"rows": rows, "bundle": bundle, "gold": gold, "base": base, "proj": proj, "F": F_raw, "F_eff": F, "maw_bank": maw,
             "weights": [(it[0] + 1, it[1]) for it in weights], "outlook": outlook, "left": left, "left_value": keep(left), "spare": spare, "gold_rate": rate,
             "free_slots": free_slots, "removal_cost": removal_cost, "asc": asc, "act": sc["act"],
             "slope": slope, "has_analysis": analysis is not None}

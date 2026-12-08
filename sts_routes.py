@@ -67,6 +67,20 @@ def fur_coat_rooms(save):
     return set()
 
 
+def relic_props(save):
+    """{relic id: {saved property: value}} for your relics (counters the game keeps in the save: Sword of Stone's
+    elites, Winged Boots' uses, Pumpkin Candle's combats left, Girya's lifts, Maw Bank, Silver Crucible, ...)."""
+    out = {}
+    for r in (save.get("players") or [{}])[0].get("relics") or []:
+        d = {}
+        for group in (r.get("props") or {}).values():
+            for x in group or []:
+                if isinstance(x, dict) and "name" in x:
+                    d[x["name"]] = x.get("value")
+        out[r.get("id")] = d
+    return out
+
+
 def one_hp(monsters):
     """The same encounter with every enemy at 1 HP (a Fur Coat room)."""
     return [dict(m, hp=1) for m in monsters]
@@ -134,6 +148,7 @@ def build_context(save, analysis=None):
             "grab_bag": {k: list(v) for k, v in ((p.get("relic_grab_bag") or {}).get("relic_id_lists") or {}).items()},
             "pot_odds0": (p.get("odds") or {}).get("potion_reward_odds_value", 0.4),
             "fur": fur_coat_rooms(save),
+            "props": relic_props(save),
             "rare_offset": (p.get("odds") or {}).get("card_rarity_odds_value", 0.0),
             "beam": A.current_beam()}
     try:
@@ -178,7 +193,7 @@ def _reward(ctx, st, rng, kind):
         offer.append(rng.choice(ctx["pool"][rar]))
     best = max(offer, key=lambda k: ctx["value"].get(k, 0))
     if ctx["value"].get(best, 0) > 0.8:
-        st["deck"].append((best, False))
+        st["deck"].append(A.added((best, False), st["relics"]))
         st["cards"] += 1
 
 
@@ -298,7 +313,7 @@ def _apply_ops(ops, ctx, st, rng):
         return out
 
     def add(c, up=False):
-        st["deck"].append((c, up))
+        st["deck"].append(A.added((c, up), st["relics"]))
         st["cards"] += 1
 
     for op in ops:
@@ -373,9 +388,9 @@ def _apply_ops(ops, ctx, st, rng):
                     break
                 st["deck"].pop(w)
                 if k == "transform":
-                    st["deck"].append((rng.choice(pool_all), bool(op[3])))
+                    st["deck"].append(A.added((rng.choice(pool_all), bool(op[3])), st["relics"]))
                 elif op[1] in ctx["ctype"]:
-                    st["deck"].append((op[1], False))
+                    st["deck"].append(A.added((op[1], False), st["relics"]))
         elif k == "upgrade":
             idx = [i for i, (c, u) in enumerate(st["deck"]) if not u and "@" not in c and c not in ctx["fixed"]
                    and ctx["ctype"].get(c) not in ("Curse", "Status", "Quest")]
@@ -565,6 +580,14 @@ def run_path(ctx, types, seed):
                 st["gold"] += int(rng.randint(35, 45) * poverty)
                 _relic(ctx, st, rng)
                 _reward(ctx, st, rng, "elite")
+                if "RELIC.BLACK_STAR" in st["relics"]:          # an extra relic from every elite
+                    _relic(ctx, st, rng)
+                if "RELIC.WHITE_STAR" in st["relics"]:          # an extra (rare) card reward from every elite
+                    _reward(ctx, st, rng, "elite")
+                if "RELIC.SWORD_OF_STONE" in st["relics"]:      # 5 elites: Sword of Stone becomes Sword of Jade
+                    done = int(((ctx.get("props") or {}).get("RELIC.SWORD_OF_STONE") or {}).get("ElitesDefeated") or 0)
+                    if done + st["ei"] >= 5:
+                        st["relics"][st["relics"].index("RELIC.SWORD_OF_STONE")] = "RELIC.SWORD_OF_JADE"
         elif t == "rest_site":
             ok = True
             if st["hp"] < st["maxhp"] * 0.55:
@@ -585,7 +608,7 @@ def run_path(ctx, types, seed):
             buy = [k for k in offer if PRICE[ctx["rarity"][k]] <= st["gold"] and ctx["value"].get(k, 0) > 1.5]
             if buy:
                 k = max(buy, key=lambda x: ctx["value"].get(x, 0))
-                st["deck"].append((k, False))
+                st["deck"].append(A.added((k, False), st["relics"]))
                 st["gold"] -= PRICE[ctx["rarity"][k]]
                 st["cards"] += 1
         elif t == "treasure":

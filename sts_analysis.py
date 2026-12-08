@@ -755,8 +755,31 @@ def card_key(c):
 ONE_COMBAT_RELICS = {"RELIC.BONE_TEA", "RELIC.TEA_OF_DISCOURTESY"}    # only affect the next combat after pickup
 
 
+EGGS = {"RELIC.MOLTEN_EGG": "Attack", "RELIC.TOXIC_EGG": "Skill", "RELIC.FROZEN_EGG": "Power"}
+
+
+def added(cu, relics):
+    """A card as it lands in your deck: Molten / Toxic / Frozen Egg upgrade the Attacks / Skills / Powers you add."""
+    c, u = cu
+    if u or not relics:
+        return cu
+    types = {t for r, t in EGGS.items() if r in relics}
+    if types and (S.gd()["cards"].get(c.split("@")[0]) or {}).get("type") in types:
+        return c, True
+    return cu
+
+
+def with_added(deck, cards, relics):
+    """deck + cards, each card as the eggs would add it."""
+    return list(deck) + [added(cu, relics) for cu in cards]
+
+
 def _spent(relic, save):
-    """A one-combat relic stays in the save's relic list after its combat: ignore it once a fight has happened."""
+    """A one-combat relic stays in the save's relic list after its combat: ignore it once a fight has happened.
+    A burnt-out Pumpkin Candle (no combats left until you Kindle it) gives no energy either."""
+    if relic.get("id") == "RELIC.PUMPKIN_CANDLE":
+        left = [x.get("value") for x in (relic.get("props") or {}).get("ints") or [] if x.get("name") == "KindleCount"]
+        return bool(left) and (left[0] or 0) <= 0
     if relic.get("id") not in ONE_COMBAT_RELICS:
         return False
     got = relic.get("floor_added_to_deck") or 0
@@ -809,7 +832,7 @@ def live_advice(save, log=print, analysis=None, stop=lambda: False):
             d[d.index((c, False))] = (c, True)
             variants.append(("upgrade", (c, False), d))
     for k in adds:
-        variants.append(("add", (k, False), known + [(k, False)]))
+        variants.append(("add", (k, False), with_added(known, [(k, False)], sc["relics"])))
     owned_rel = [r for r in sc["relics"] if r in gd["relics"] and gd["relics"][r]["class"] in S.SIM_RELICS]
     weights = act_plan(save)             # this act's remaining fights + the next act (your real encounters)
 
@@ -902,7 +925,7 @@ def sim_variants(save, adds, log=print, label="Offered cards"):
     kw = dict(energy=sc["energy"], slots=sc["slots"], relics=sc["relics"], relic_maxhp=False)
     plan = act_plan(save)                 # your real upcoming encounters, this act + next act
     weights = [(it[0], it[1]) for it in plan]
-    variants = [known] + [known + list(a) for a in adds]
+    variants = [known] + [with_added(known, a, sc["relics"]) for a in adds]
     jobs, keys = [], []
     for act, w, fl, mix in plan:
         ctx = {"act": act, "maxhp": sc["maxhp"], "asc": sc["asc"], "fights": fl, "mix": mix}

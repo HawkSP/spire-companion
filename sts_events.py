@@ -708,6 +708,8 @@ class Ctx:
             if q.get("rarity") in POTION_RARITY_W and k in pv:
                 by[q["rarity"]].append(pv[k])
         self.pot_ev = sum(POTION_RARITY_W[r] * statistics.mean(v) for r, v in by.items()) if by else 2.0
+        if "RELIC.SOZU" in self.relics:      # Sozu: you can't obtain potions, so they're worth nothing to you
+            self.pot_ev, self.pot_val, self.free_slots = 0.0, {}, 0
         self._relic_ev = {}
         self._pick = {}
         self.g = 0.15            # gold value; refined by measure_removals()
@@ -1146,6 +1148,16 @@ def realize(ops, cx, rng):
             out["est"].append(cx.est_fn(*op[1:]))
         elif k == "note":
             out["notes"].append(op[1])
+    # cards this option adds land upgraded if an egg covers their type (eggs you hold now or get here)
+    have = collections.Counter(cx.deck)
+    eggs_deck = []
+    for cu in deck:
+        if have[cu] > 0:
+            have[cu] -= 1
+            eggs_deck.append(cu)
+        else:
+            eggs_deck.append(A.added(cu, relics))
+    deck = eggs_deck
     out.update(deck=deck, relics=tuple(relics), hp=hp, maxhp=mx, gold=gold)
     return out
 
@@ -1263,7 +1275,9 @@ def rest_options(option_ids, heal, relics):
     (Lift, Kindle, Clone, Mend) are left out."""
     out = []
     for oid in option_ids:
-        ops = {"HEAL": [("heal", max(0, int(heal)))] + ([("card_reward", 1, "char")] if "RELIC.DREAM_CATCHER" in relics else []),
+        ops = {"HEAL": [("heal", max(0, int(heal)))] + ([("card_reward", 1, "char")] if "RELIC.DREAM_CATCHER" in relics else [])
+                       + ([("maxhp", 5)] if "RELIC.STONE_HUMIDIFIER" in relics else [])
+                       + ([("potion", 2, None)] if "RELIC.TINY_MAILBOX" in relics else []),
                "SMITH": [("upgrade", 1, "choose")],
                "DIG": [("relic", 1, None)],
                "HATCH": [("relic_id", "RELIC.BYRDPIP")],
