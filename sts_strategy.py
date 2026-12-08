@@ -60,7 +60,10 @@ def _relic_has(ctx, rid):
     return rid in ctx["relics"]
 
 
-def solve(save, log=print, n=None, rollouts=3000):
+def solve(save, log=print, n=None, rollouts=3000, rest_here=None):
+    """rest_here (from the in-game mod, standing at a rest site): {"heal": HP that Rest heals, "options": [ids],
+    "extra": {option id: HP-equivalent of an option the planner doesn't model, on the same scale as Smith}}. Adds
+    res["here"]: each option's chance to beat the boss and value, if you take it now and play on well."""
     import numpy as np            # here, not at the top: _fight_job also runs in PyPy workers, which have no numpy
     t0 = time.time()
     n = n or A.scaled(N_FIGHTS)
@@ -239,6 +242,24 @@ def solve(save, log=print, n=None, rollouts=3000):
                      "p_win": float(p[hp0]), "value": float(p[hp0] + q[hp0]), "p_reach": float(r_[hp0])})
     opts.sort(key=lambda o: -o["value"])
 
+    # ---- 2b. the rest site you're standing on (the in-game mod asks this) ----
+    here = None
+    if rest_here and cur is not None and cur in nodes and nodes[cur]["type"] == "rest_site":
+        P, Q, Rr = after(cur, ni0, ei0)
+        heal_now = int(rest_here.get("heal") or rest_heal)
+        have = set(rest_here.get("options") or [])
+        cand = {"HEAL": (shift(P, heal_now), shift(Q, heal_now) + (0.02 * shift(P, heal_now) if mailbox else 0)),
+                "SMITH": (shift(P, smith_hp), shift(Q, smith_hp) + REWARD["smith"] * shift(P, smith_hp)),
+                "DIG": (P, Q + REWARD["treasure"] * P)}
+        if girya:
+            lift = max(3, smith_hp // 2)
+            cand["LIFT"] = (shift(P, lift), shift(Q, lift) + REWARD["smith"] * shift(P, lift))
+        for oid, ratio in (rest_here.get("extra") or {}).items():
+            d = int(round(smith_hp * max(-3.0, min(3.0, ratio))))  # valued against Smith: d HP saved over the act
+            cand[oid] = (shift(P, d), shift(Q, d))
+        here = sorted(({"key": k, "p_win": float(v[0][hp0]), "value": float(v[0][hp0] + v[1][hp0])}
+                       for k, v in cand.items() if k in have), key=lambda x: -x["value"])
+
     # ---- 3. play the strategy forward ----
     rng = np.random.default_rng(11)
     edge_n, node_n, node_hp = Counter(), Counter(), defaultdict(list)
@@ -343,7 +364,7 @@ def solve(save, log=print, n=None, rollouts=3000):
                             "p_death_full": float(dead.mean())})
     return {
         "hp": hp0, "maxhp": M, "act": ctx["act"] + 1, "asc": ctx["asc"], "boss": ctx["boss_names"],
-        "options": opts, "best": opts[0] if opts else None,
+        "options": opts, "best": opts[0] if opts else None, "here": here,
         "p_win": float(P[hp0]), "p_reach": float(Rr[hp0]),
         "sim_win": wins / rollouts, "deaths": [{"at": k, "share": v / rollouts} for k, v in deaths.most_common(8)],
         "hp_at_boss": float(np.mean(hp_boss)) if hp_boss else 0.0,

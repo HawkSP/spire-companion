@@ -347,10 +347,16 @@ definePage({
       : res.combo_verdict === 'close'
         ? `<div class="callout warn">${icon('info')}<div><b style="font-size:15px">${esc(names(combo.cards))}</b> are your best ${res.take}, but they only just beat taking nothing, and the gap is within the noise.</div></div>`
         : `<div class="callout warn">${icon('info')}<div><b style="font-size:15px">Least bad: ${esc(names(combo.cards))}</b>. You have to take ${res.take}, and none of them helps your deck much.</div></div>`) : '';
+    const tbLine = tb => tb.rows.slice().sort((a, b) => b.p_win - a.p_win).map(r => `${esc(r.name)} ${fmt(r.p_win * 100, 0)}%`).join(', ');
+    const tbTake = res.verdict === 'take' && res.tiebreak && res.tiebreak.pick && res.tiebreak.pick !== res.pick;
     const verdict = combo ? comboVerdict : res.verdict === 'take'
-      ? `<div class="callout good">${icon('crown')}<div><b style="font-size:15px">Take ${esc(res.pick)}</b>${res.ties && res.ties.length ? `, though ${esc(res.ties.join(', '))} ${res.ties.length > 1 ? 'are' : 'is'} about as good` : ''}. It saves you the most HP per fight over the rest of this act and the next.</div></div>`
+      ? `<div class="callout good">${icon('crown')}<div><b style="font-size:15px">Take ${esc(tbTake ? res.tiebreak.pick : res.pick)}</b>${tbTake
+          ? `. It and ${esc(res.pick)} save about the same HP per fight, and it gives the better chance to beat this act's boss (${tbLine(res.tiebreak)})`
+          : `${res.ties && res.ties.length ? `, though ${esc(res.ties.join(', '))} ${res.ties.length > 1 ? 'are' : 'is'} about as good` : ''}. It saves you the most HP per fight over the rest of this act and the next${res.tiebreak ? ` (boss win chance: ${tbLine(res.tiebreak)})` : ''}`}.</div></div>`
+      : res.verdict === 'close' && res.tiebreak && res.tiebreak.pick
+        ? `<div class="callout good">${icon('crown')}<div><b style="font-size:15px">${res.tiebreak.pick === 'Skip' ? 'Skip' : 'Take ' + esc(res.tiebreak.pick)}</b>. HP saved per fight can't separate the best options, so the tiebreak is your chance to beat this act's boss: ${tbLine(res.tiebreak)}.</div></div>`
       : res.verdict === 'close'
-        ? `<div class="callout warn">${icon('info')}<div><b style="font-size:15px">Too close to call.</b> ${esc(res.pick)} is slightly ahead, but not by more than the noise. Pick whatever fits your plan, or skip.</div></div>`
+        ? `<div class="callout warn">${icon('info')}<div><b style="font-size:15px">Too close to call.</b> ${esc(res.pick)} is slightly ahead, but not by more than the noise${res.tiebreak ? `, and your chance to beat the boss is about the same either way (${tbLine(res.tiebreak)})` : ''}. Pick whatever fits your plan, or skip.</div></div>`
         : `<div class="callout warn">${icon('info')}<div><b style="font-size:15px">Skip.</b> None of these makes your deck better.</div></div>`;
     const actLine = c => (c.acts || []).map(a => `<span class="chip ${a.gain > 0.5 ? 'green' : a.gain < -0.5 ? 'red' : ''}">Act ${a.act}: ${sgn(a.gain)}${a.boss !== undefined ? ` · boss ${sgn(a.boss)}` : ''}</span>`).join('');
     const cmx = combo ? Math.max(...res.combos.map(r => Math.abs(r.sim) + (r.noise || 0)), 1) : 1;
@@ -1315,14 +1321,15 @@ definePage({
     else if (!m.installed && !m.available) state = `<span class="dim">This copy of the app doesn't include the mod${d.frozen ? '' : ' (build it with <code>python tools/build_mod.py</code>)'}.</span>`;
     else if (!m.installed) state = `<span class="dim">Not installed.</span>`;
     else if (L.connected) state = `<span class="pos">${icon('check')} Installed (v${esc(m.installed)}) and working: the game last asked for advice ${mins ? mins + ' min ago' : 'just now'}.</span>`;
-    else state = `<span>${icon('check')} Installed (v${esc(m.installed)}). Start the game (or restart it if it's running), accept its mods warning the first time, and open a card reward.</span>`;
+    else state = `<span>${icon('check')} Installed (v${esc(m.installed)}). Start the game (or restart it if it's running) and accept its mods warning the first time.</span>`;
     const btn = m.available && (!m.installed || m.update)
       ? `<button class="btn primary" id="modInstall">${icon('download')}${m.update ? `Update the mod to v${esc(m.available)}` : 'Install the mod'}</button>` : '';
     const rm = m.installed ? `<button class="btn ghost" id="modRemove">${icon('trash')}Remove it</button>` : '';
     return panel('In-game advice', 'sparkles', `<div class="col" style="gap:10px">
-      <p class="muted small" style="margin:0">A small mod for the game's own mod loader. On every card reward it shows how much each card would help
-        your deck (HP saved per fight) right under the card, and which one to take. It only reads the game, changes nothing,
-        and doesn't affect co-op. Spire Companion has to be running.</p>
+      <p class="muted small" style="margin:0">A small mod for the game's own mod loader that puts Spire Companion's advice on the game's own screens:
+        what each card reward is worth to your deck, what to buy in a shop, the best option in events and Ancient blessings,
+        which option to take at rest sites, which room to take next on the map, and each card's tier, fit and upgrade or remove advice in your deck view. It only reads the game, changes nothing, and doesn't affect co-op.
+        Spire Companion has to be running.</p>
       <div class="small">${state}</div>${btn || rm ? `<div class="row" style="gap:8px">${btn}${rm}</div>` : ''}
       <div id="modOut"></div>
       <p class="small dim" style="margin:0">While any mod is loaded the game keeps separate “modded” saves (it copies your saves over the first time);

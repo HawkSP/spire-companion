@@ -73,59 +73,74 @@ internal static class Link
         return JsonNode.Parse(text);
     }
 
+    public const string NotRunning = "Open Spire Companion to see its advice here.";
+
     /// <summary>
-    /// Ask the app to rank the offered cards, report progress, and return the finished result (or a message to show
-    /// instead). Gives up when isCurrent() turns false (the screen closed or the cards were rerolled).
+    /// Ask the app about the screen in payload ("kind": offer, shop, event, blessings or map), report progress, and
+    /// return the finished result (or a message to show instead). Gives up when isCurrent() turns false (the screen
+    /// closed, the cards were rerolled, an item was bought...).
     /// </summary>
-    public static async Task<(JsonNode? result, string? message)> Rank(JsonObject payload, Func<bool> isCurrent,
+    public static async Task<(JsonNode? result, string? message)> Ask(JsonObject payload, Func<bool> isCurrent,
         Action<string> progress)
     {
         var info = ReadInfo();
         if (info == null)
-            return (null, "Open Spire Companion to see how these cards help your deck.");
-        JsonNode? start;
-        try
-        {
-            start = await Send(info, HttpMethod.Post, "offer", payload).ConfigureAwait(false);
-        }
-        catch (Exception e)
-        {
-            Plugin.Log($"couldn't reach Spire Companion on port {info.Port}: {e.GetType().Name}: {e.Message}"
-                       + (e.InnerException != null ? $" ({e.InnerException.GetType().Name}: {e.InnerException.Message})" : ""));
-            return (null, "Open Spire Companion to see how these cards help your deck.");
-        }
-        string? error = start?["error"]?.GetValue<string>();
-        string? job = start?["job"]?.GetValue<string>();
-        if (error != null || job == null)
-            return (null, "Spire Companion: " + (error ?? "no answer"));
-
+            return (null, NotRunning);
         var until = DateTime.UtcNow.AddMinutes(5);
         string last = "";
         while (DateTime.UtcNow < until)
         {
-            await Task.Delay(400).ConfigureAwait(false);
-            if (!isCurrent())
-                return (null, null);
-            JsonNode? j;
+            JsonNode? start;
             try
             {
-                j = await Send(info, HttpMethod.Get, "job/" + job).ConfigureAwait(false);
+                start = await Send(info, HttpMethod.Post, "ask", payload).ConfigureAwait(false);
             }
             catch (Exception e)
             {
-                Plugin.Log("lost touch with Spire Companion: " + e.GetType().Name + ": " + e.Message);
-                return (null, "Lost touch with Spire Companion.");
+                Plugin.Log($"couldn't reach Spire Companion on port {info.Port}: {e.GetType().Name}: {e.Message}"
+                           + (e.InnerException != null ? $" ({e.InnerException.GetType().Name}: {e.InnerException.Message})" : ""));
+                return (null, NotRunning);
             }
-            string status = j?["status"]?.GetValue<string>() ?? "";
-            if (status == "done")
-                return (j, null);
-            if (status == "error")
-                return (null, "Spire Companion: " + (j?["error"]?.GetValue<string>() ?? "the simulation failed"));
-            string p = j?["progress"]?.GetValue<string>() ?? "";
-            if (p.Length > 0 && p != last)
+            string? error = start?["error"]?.GetValue<string>();
+            string? job = start?["job"]?.GetValue<string>();
+            if (error != null || job == null)
+                return (null, "Spire Companion: " + (error ?? "no answer"));
+
+            bool again = false;
+            while (DateTime.UtcNow < until && !again)
             {
-                last = p;
-                progress(p);
+                await Task.Delay(400).ConfigureAwait(false);
+                if (!isCurrent())
+                    return (null, null);
+                JsonNode? j;
+                try
+                {
+                    j = await Send(info, HttpMethod.Get, "job/" + job).ConfigureAwait(false);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log("lost touch with Spire Companion: " + e.GetType().Name + ": " + e.Message);
+                    return (null, "Lost touch with Spire Companion.");
+                }
+                string status = j?["status"]?.GetValue<string>() ?? "";
+                if (status == "done")
+                    return (j, null);
+                if (status == "error")
+                    return (null, "Spire Companion: " + (j?["error"]?.GetValue<string>() ?? "the simulation failed"));
+                if (status == "stale")
+                {
+                    // the app's save is a step behind the game (it is written a moment after you move): ask again
+                    progress("waiting for the game to save…");
+                    await Task.Delay(2000).ConfigureAwait(false);
+                    again = true;
+                    continue;
+                }
+                string p = j?["progress"]?.GetValue<string>() ?? "";
+                if (p.Length > 0 && p != last)
+                {
+                    last = p;
+                    progress(p);
+                }
             }
         }
         return (null, "Spire Companion is taking too long; see the app for the result.");

@@ -13,7 +13,7 @@ namespace SpireCompanion;
 /// </summary>
 public static class Plugin
 {
-    public const string Version = "0.1.2";
+    public const string Version = "0.5.0";
 
     private static MethodInfo? _log;
 
@@ -35,9 +35,18 @@ public static class Plugin
         }
         GD.Print("[Spire Companion] " + message);
     }
+
+    /// <summary>For a patch's Prepare: is the game method there? Logs when it isn't, so a game update shows up clearly.</summary>
+    public static bool Found(string what, MethodBase? target)
+    {
+        if (target == null)
+            Log($"this game version's {what} screen isn't recognised, so advice there is off.");
+        return target != null;
+    }
 }
 
-/// <summary>The card reward screen: RefreshOptions runs when it opens and again when the cards are rerolled.</summary>
+/// <summary>The card reward screen: RefreshOptions runs when it opens and again when the cards are rerolled.
+/// (The shop, event and map patches live next to their advice classes.)</summary>
 [HarmonyPatch]
 internal static class CardRewardPatch
 {
@@ -51,7 +60,7 @@ internal static class CardRewardPatch
             return true;
         bool found = TargetMethod() != null;
         Plugin.Log(found
-            ? $"v{Plugin.Version} loaded: card rewards will show Spire Companion's advice."
+            ? $"v{Plugin.Version} loaded: card rewards, shops, events, Ancients, rest sites, the map and your deck will show Spire Companion's advice."
             : $"v{Plugin.Version}: this game version's card reward screen isn't recognised, so the mod stays off.");
         return found;
     }

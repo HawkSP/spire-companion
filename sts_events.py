@@ -1193,7 +1193,10 @@ def _hp_value(cx, hp0, hp1, mx0, mx1):
         frac = max(0, hp1) / max(1, mx1)
         v += dh * (1 + max(0.0, 0.5 - frac) * 2)
     else:
-        v += dh * 0.85
+        # healing is worth more the lower you are, mirroring how losses are counted (death risk): from half HP up
+        # it is 0.85 per HP, from near zero almost twice that
+        frac = max(0, hp0) / max(1, mx0)
+        v += dh * (0.85 + max(0.0, 0.5 - frac) * 2)
     v += (mx1 - mx0) * 0.55          # on top of the current HP it already added
     return v
 
@@ -1217,11 +1220,35 @@ def measure(cx, runner):
     return cx.base_lost
 
 
-def evaluate(save, event_id=None, option_keys=None, relic_ids=None, log=print, analysis=None, runner=None):
-    """Simulate every option of an event (or a list of Ancient relics). Returns a result dict."""
+REST_TITLES = {"HEAL": "Rest", "SMITH": "Smith", "DIG": "Dig", "HATCH": "Hatch", "COOK": "Cook", "LIFT": "Lift",
+               "KINDLE": "Kindle", "CLONE": "Clone", "MEND": "Mend"}
+
+
+def rest_options(option_ids, heal, relics):
+    """A rest site's options as event options, so they are valued on the same HP scale as events. `heal` is what Rest
+    heals in your game right now (relics included); `relics` are your relic ids. Options the simulator can't value
+    (Lift, Kindle, Clone, Mend) are left out."""
+    out = []
+    for oid in option_ids:
+        ops = {"HEAL": [("heal", max(0, int(heal)))] + ([("card_reward", 1, "char")] if "RELIC.DREAM_CATCHER" in relics else []),
+               "SMITH": [("upgrade", 1, "choose")],
+               "DIG": [("relic", 1, None)],
+               "HATCH": [("relic_id", "RELIC.BYRDPIP")],
+               "COOK": [("remove", 2, "choose"), ("maxhp", 5)]}.get(oid)
+        if ops:
+            out.append({"key": oid, "title": REST_TITLES.get(oid, oid.title()), "text": "", "ops": ops, "case": None,
+                        "unparsed": ""})
+    return out
+
+
+def evaluate(save, event_id=None, option_keys=None, relic_ids=None, log=print, analysis=None, runner=None, custom=None):
+    """Simulate every option of an event (or a list of Ancient relics, or `custom` = (event dict, options)).
+    Returns a result dict."""
     data = load(log)
     cx = Ctx(save, analysis, log)
-    if relic_ids is not None:
+    if custom is not None:
+        ev, opts = custom
+    elif relic_ids is not None:
         ev = {"id": "ANCIENT", "name": "Ancient blessing", "key": "ANCIENT", "ancient": True, "relics": list(relic_ids)}
         opts = ancient_options(ev, cx.gd, cx.names, cx.char)
     else:

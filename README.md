@@ -54,9 +54,9 @@ Your deck plays each fight your save has lined up, then the planner works backwa
 <td width="50%" valign="top">
 
 ### 🃏 Card picker
-Type in the cards you're offered (a few letters each, `+` for upgraded). Each one is tested *in your deck* over the rest of this act and the next, with its noise, its effect on each act and on the boss, and a straight verdict, including **skip**. When an event lets you take more than one (Room Full of Cheese: 2 of 8), the best **combinations** are tested together, so synergy and overlap show up.
+Type in the cards you're offered (a few letters each, `+` for upgraded). Each one is tested *in your deck* over the rest of this act and the next, with its noise, its effect on each act and on the boss, and a straight verdict, including **skip**. When HP saved per fight can't separate the best cards, your chance to beat this act's boss with each one breaks the tie. When an event lets you take more than one (Room Full of Cheese: 2 of 8), the best **combinations** are tested together, so synergy and overlap show up.
 
-**In the game, too:** with the small in-game mod (Settings → In-game advice → Install), every card reward screen shows each card's value and the best pick right under the cards, without typing anything.
+**In the game, too:** with the small in-game mod (Settings → In-game advice → Install), the game's own screens show the advice without typing anything: each card's value and the best pick on card rewards, what to buy in shops, the best option in events and Ancient blessings, and each next room's chance to beat the boss on the map.
 
 </td>
 </tr>
@@ -223,12 +223,21 @@ Saves are opened read-only, never changed. It goes online for two things only:
 
 <details><summary><b>The in-game advice (the mod)</b></summary>
 
-**Settings → In-game advice → Install** copies a small mod into the game's `mods` folder. Start the game, accept its mods warning the first time, and restart it. From then on every card reward shows how much each card helps your deck (HP saved per fight) under the card, and which one to take. Spire Companion has to be running; the mod finds it through `%LOCALAPPDATA%\SpireCompanion\link.json`, which holds a random key that changes every launch, and talks to it only on your own PC.
+**Settings → In-game advice → Install** copies a small mod into the game's `mods` folder. Start the game, accept its mods warning the first time, and restart it. From then on:
+- **Card rewards:** how much each card helps your deck (HP saved per fight) under the card, and which one to take. When that's too close to call, your chance to beat this act's boss (from the route planner, with each card in your deck) breaks the tie, if it differs by a point or more.
+- **Shops:** a tag under each price with its value, ★ on the best bundle you can afford, and one line naming it. Buying something from that bundle keeps the advice (the bundle was tested as a whole); buying anything else updates it, with the old tags left up meanwhile. Leaving and reopening the shop shows the same advice at once.
+- **"Choose a card to remove" and Smith's upgrade menu:** ★ on the card to pick. In a shop it's the removal the shop's simulation chose; elsewhere it comes from the deck advice below.
+- **Events and Ancient blessings:** the value of each option on the current page (HP-equivalent over the rest of the run), ★ on the best.
+- **Map:** under each room you can go to next, your chance to beat this act's boss if you go there, ★ on the best (when it's clearly better).
+- **Rest sites:** under each option (Rest, Smith, and relic options like Dig, Hatch, Cook or Lift) your chance to beat this act's boss if you take it now, from your HP and the fights ahead, ★ on the best. Hatch and Cook are valued against Smith with the event simulator; options it can't value say "not simulated". With Miniature Tent, every option worth taking gets ★.
+- **Your deck:** each card gets a small label with its tier and how well it fits the rest of your deck, marked ▲ Upgrade or ✕ Remove for the best candidates. Hover a card for the reasons. These are instant rules of thumb; once you've run Deck in the app for this save, its simulated numbers are added.
+
+Each one takes as long as the same simulation in the app (Settings → Precision and Depth), from a few seconds to a couple of minutes; a line on screen shows progress. Spire Companion has to be running; the mod finds it through `%LOCALAPPDATA%\SpireCompanion\link.json`, which holds a random key that changes every launch, and talks to it only on your own PC.
 
 - It uses the game's own mod loader (no Overwolf, nothing injected), only reads the game and changes nothing. Its manifest says it doesn't affect gameplay, so co-op partners don't need it.
 - While any mod is loaded, the game keeps separate "modded" saves (it copies your saves over the first time). Spire Companion reads whichever you played last. **Remove** in the same panel takes the mod out again.
 - If Windows won't let the app write to the game's folder, copy `SpireCompanion.dll` and `SpireCompanion.json` from the app's `_internal\mod` folder into `<game>\mods\SpireCompanion` by hand.
-- After a game update, if the reward screen has changed, the mod switches itself off and says so in the game's log, rather than crashing the game.
+- After a game update, if one of these screens has changed, the mod switches off its advice there and says so in the game's log, rather than crashing the game.
 </details>
 
 <details><summary><b>How accurate is it?</b></summary>

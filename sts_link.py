@@ -100,6 +100,20 @@ def clean_cards(items, limit):
     return out
 
 
+SHOP_KINDS = ("card", "relic", "potion")
+
+
+def clean_shop(items):
+    out = []
+    for x in (items or [])[:24]:
+        kind, iid = str(x.get("kind") or ""), str(x.get("id") or "")
+        price = x.get("price")
+        if kind in SHOP_KINDS and iid.startswith(kind.upper() + ".") and len(iid) < 80 and isinstance(price, (int, float)) \
+                and 0 <= price < 10000:
+            out.append({"kind": kind, "id": iid, "price": int(price), "upg": bool(x.get("upg"))})
+    return out
+
+
 def clean_live(live):
     """Only the fields we use, checked (it's still input from outside)."""
     live = live or {}

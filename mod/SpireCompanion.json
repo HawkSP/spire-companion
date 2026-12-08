@@ -2,8 +2,8 @@
   "id": "SpireCompanion",
   "name": "Spire Companion",
   "author": "HawkSP",
-  "description": "Shows Spire Companion's advice in the game: how much each card on a card reward screen helps your deck (HP saved per fight, simulated). Needs the Spire Companion app running. Changes nothing in the game.",
-  "version": "0.1.2",
+  "description": "Shows Spire Companion's advice in the game: card rewards, shops, events, Ancient blessings, rest sites, your deck and which room to take next on the map, simulated against your run. Needs the Spire Companion app running. Changes nothing in the game.",
+  "version": "0.5.0",
   "has_dll": true,
   "has_pck": false,
   "affects_gameplay": false

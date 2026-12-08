@@ -419,7 +419,7 @@ STOPS = {}
 
 
 RESULT_CACHE = {}          # (kind, params, save version, engine settings) -> result: same question, same answer
-CACHEABLE = {"offer", "shop", "event", "blessings", "deck", "routes", "strategy"}
+CACHEABLE = {"offer", "shop", "event", "blessings", "deck", "routes", "strategy", "rest"}
 
 
 def _cache_key(kind, params):
@@ -474,6 +474,12 @@ def need_save():
     return ST.save
 
 
+def live_save(params):
+    """The save, with the in-game mod's live deck, relics, HP and gold laid over it when the request came from the game."""
+    live = params.get("live")
+    return LINK.merge_live(need_save(), LINK.clean_live(live)) if live else need_save()
+
+
 def job_deck(params):
     def fn(log, stop):
         sv = need_save()
@@ -494,15 +500,57 @@ def job_deck(params):
     return fn
 
 
+TIEBREAK_MARGIN = 0.01        # a point of boss win chance: smaller differences are noise
+
+
+def boss_tiebreak(sv, rows, verdict, log):
+    """When HP saved per fight can't separate the best cards (a close call, or cards "about as good"), ask the route
+    planner instead: your chance to beat this act's boss with each of them in your deck, and with none (skip)."""
+    best = rows[0]
+    if verdict["kind"] == "close":
+        cands = [r for r in rows if best["sim"] - r["sim"] <= max(best["noise"], r["noise"], 0.5)][:3]
+        with_skip = True
+    else:
+        names = {verdict["pick"]["name"], *(t["name"] for t in verdict.get("ties", []))}
+        cands = [r for r in rows if r["name"] in names][:3]
+        with_skip = False
+    if not cands or (len(cands) < 2 and not with_skip):
+        return None
+
+    def p_win(card):
+        pl = dict(sv["players"][0])
+        deck = list(pl.get("deck") or [])
+        if card:
+            deck.append({"id": card["id"], "floor_added_to_deck": 0, **({"current_upgrade_level": 1} if card["upg"] else {})})
+        pl["deck"] = deck
+        s2 = dict(sv, players=[pl] + list(sv["players"][1:]))
+        res = STRAT.solve(s2, log=lambda *a: None)
+        return res["p_win"] if res else None
+
+    out = []
+    for i, c in enumerate(cands + ([None] if with_skip else [])):
+        log(f"Close call: boss win chance {'with ' + c['name'] if c else 'if you skip'} ({i + 1}/{len(cands) + with_skip})…")
+        pw = p_win(c)
+        if pw is None:
+            return None                       # no map to plan on (e.g. between acts): no tiebreak
+        out.append({"id": c["id"] if c else None, "upg": bool(c["upg"]) if c else False,
+                    "name": c["name"] if c else "Skip", "p_win": round(pw, 4)})
+    ranked = sorted(out, key=lambda x: -x["p_win"])
+    margin = ranked[0]["p_win"] - ranked[1]["p_win"] if len(ranked) > 1 else 0
+    pick = ranked[0]["name"] if margin >= TIEBREAK_MARGIN else None
+    return {"rows": out, "pick": pick, "margin": round(margin, 4),
+            "text": (f"Boss win chance breaks the tie: {pick} ({ranked[0]['p_win'] * 100:.0f}% vs "
+                     f"{ranked[1]['p_win'] * 100:.0f}% for {ranked[1]['name']})." if pick else
+                     "Boss win chance doesn't separate them either (within a point).")}
+
+
 def job_offer(params):
     cards = [(c["id"], bool(c.get("upg"))) for c in params.get("cards", []) if c.get("id", "").startswith("CARD.")]
     cards = list(dict.fromkeys(cards))[:12]
     take = max(1, min(3, int(params.get("take") or 1), len(cards)))
 
-    live = LINK.clean_live(params.get("live")) if params.get("live") else None
-
     def fn(log, stop):
-        sv = LINK.merge_live(need_save(), live)       # from the in-game mod: your deck as it is right now
+        sv = live_save(params)                         # from the in-game mod: your deck as it is right now
         p = sv["players"][0]
         deck = sts_guide.Deck(ST.gd, p)
         rules = {}
@@ -522,6 +570,10 @@ def job_offer(params):
         res = {"rows": out, "weights": det["weights"], "verdict": v["kind"], "take": take,
                "pick": v["pick"]["name"] if v.get("pick") else None,
                "ties": [t["name"] for t in v.get("ties", [])], "verdict_text": v["text"]}
+        if take == 1 and (v["kind"] == "close" or v.get("ties")):
+            tb = boss_tiebreak(sv, out, v, log)
+            if tb:
+                res["tiebreak"] = tb
         if take > 1:
             singles = {r["card"]: r["gain"] for r in det["rows"]}
             log(f"Now simulating the best {take} cards together…")
@@ -704,7 +756,7 @@ def job_shop(params):
     items = [(x["kind"], x["id"], int(x.get("price") or 0), bool(x.get("upg"))) for x in params.get("items", [])]
 
     def fn(log, stop):
-        sv = need_save()
+        sv = live_save(params)
         res = SH.evaluate(sv, items, int(params.get("gold", 0)), params.get("removal_cost"),
                           bool(params.get("removal", True)), log=log)
         bundle_ids = {(r["kind"], r["id"]) for r in res["bundle"]}
@@ -742,16 +794,17 @@ def _shape_event(res):
 
 def job_event(params):
     eid = params["event"]
+    keys = params.get("options") or None          # from the game: only the options on screen
 
     def fn(log, stop):
-        sv = need_save()
-        return _shape_event(EV.evaluate(sv, eid, log=log))
+        sv = live_save(params)
+        return _shape_event(EV.evaluate(sv, eid, option_keys=keys, log=log))
     return fn
 
 
 def job_blessings(params):
     def fn(log, stop):
-        sv = need_save()
+        sv = live_save(params)
         data = EV.load(lambda *a: None)
         act, anc, _, _ = EV.act_info(sv)
         ids = params.get("relics") or None
@@ -1069,8 +1122,8 @@ class Handler(BaseHTTPRequestHandler):
                                                      "administrator once, or copy the mod in by hand (see the README)."})
                 except RuntimeError as e:
                     return self._send(500, {"error": str(e)})
-            if ep == "link/offer":
-                return self._send(*link_offer(body))
+            if ep in ("link/ask", "link/offer"):
+                return self._send(*link_ask(body))
             if ep == "settings":
                 return self._send(200, save_settings(body))
             if ep == "patch/seen":
@@ -1115,35 +1168,203 @@ def mod_status():
         return {"game_found": False, "error": str(e)}
 
 
-def link_offer(body):
-    """The card reward screen just opened in the game: rank its cards against your live deck."""
+def card_tiers(char, asc):
+    """{card id: tier letter} for a character: the app's tier list (simulation + MetaBot) where it has been worked
+    out, MetaBot's win rates alone otherwise."""
+    gd = ST.gd
+    data = A.load(asc, char)
+    if data:
+        t = data.get("tiers") or A.tiers(gd, data)
+        return {r["id"]: r["tier"] for sec in t.values() for r in sec if str(r["id"]).startswith("CARD.")}
+    mb = MB.adjusted(gd)
+    out = {}
+    for pool in (char, "colorless"):
+        ks = sorted((k for k, c in gd["cards"].items() if c["pool"] == pool and k in mb and mb[k]["conf"] > 0),
+                    key=lambda k: -mb[k]["delta"])
+        out.update({k: A._tier_of(i / len(ks)) for i, k in enumerate(ks)})
+    return out
+
+
+def job_deckinfo(params):
+    """The deck view in the game: for each card, its tier, how well it fits the rest of the deck (rules, instant),
+    and whether to upgrade or remove it. Uses the deck simulation's numbers too if it has been run for this save."""
+    def fn(log, stop):
+        sv = live_save(params)
+        p = sv["players"][0]
+        gd = ST.gd
+        deck = sts_guide.Deck(gd, p)
+        tiers = card_tiers(char_of(sv), int(sv.get("ascension", 0) or 0))
+        names = {}
+        fit = {}
+        for c in p["deck"]:
+            cid, lvl = c["id"].split("@")[0], int(c.get("current_upgrade_level") or 0)
+            card = gd["cards"].get(cid)
+            if not card or (cid, lvl) in fit:
+                continue
+            sc, why = deck.score(card, lvl)
+            fit[(cid, lvl)] = (sc, [w for w in why if not w.startswith(("value ", "you have"))][:3])
+            names[card["name"]] = cid
+        order = sorted(fit, key=lambda k: -fit[k][0])
+        rank = {k: i + 1 for i, k in enumerate(order)}
+        ups = {names.get(n): (i + 1, w) for i, (g, n, w) in enumerate(deck.upgrade_priority()[:3]) if names.get(n)}
+        rems = {names.get(n): (i + 1, w) for i, (s_, n, w) in enumerate(deck.removal_priority()[:2]) if names.get(n)}
+        sim = RESULT_CACHE.get(_cache_key("deck", {}))           # the Deck page's simulation for this save, if run
+        sim_up, sim_rm = {}, {}
+        if sim:
+            sim_up = {(x["id"], bool(x.get("upg"))): x["gain"] for x in sim.get("upgrades", [])[:3]}
+            sim_rm = {x["id"]: x["gain"] for x in sim.get("removes", []) if x["gain"] > 0.3}
+        rows = []
+        for (cid, lvl), (sc, why) in fit.items():
+            up = ups.get(cid) if lvl == 0 else None
+            rm = rems.get(cid)
+            rows.append({"id": cid, "upg": lvl, "tier": tiers.get(cid), "fit": rank[(cid, lvl)], "fit_why": why,
+                         "upgrade": up[0] if up else None, "upgrade_why": up[1] if up else "",
+                         "remove": rm[0] if rm else None, "remove_why": rm[1] if rm else "",
+                         "sim_upgrade": sim_up.get((cid, False)) if lvl == 0 else None, "sim_remove": sim_rm.get(cid)})
+        return {"rows": rows, "size": len(fit), "simulated": bool(sim)}
+    return fn
+
+
+JOB_KINDS["deckinfo"] = (job_deckinfo, "Reading your deck")
+
+
+def job_rest(params):
+    """A rest site in the game: value each option (Rest, Smith, Dig, Hatch, Cook...) for your run right now."""
+    ids = params["rest"]
+
+    def fn(log, stop):
+        sv = live_save(params)
+        relics = {r.get("id") for r in sv["players"][0].get("relics") or []}
+        # 1. every option on the event simulator's HP scale (gives Hatch and Cook a value next to Smith)
+        opts = EV.rest_options(ids, params.get("heal", 0), relics)
+        if not opts:
+            return None
+        ev = {"id": "REST_SITE", "key": "REST_SITE", "name": "Rest site", "epithet": "", "ancient": False}
+        res = _shape_event(EV.evaluate(sv, custom=(ev, opts), log=log))
+        # 2. the route planner decides with your HP and the fights ahead (death risk): it has the last word
+        val = {r["key"]: r["total"] for r in res["rows"]}
+        smith = val.get("SMITH")
+        extra = {k: v / smith for k, v in val.items() if k in ("HATCH", "COOK") and smith and smith > 1}
+        try:
+            log("Checking with the route plan: your HP and the fights ahead…")
+            st = STRAT.solve(sv, log=log, rest_here={"heal": params.get("heal"), "options": ids, "extra": extra})
+            res["here"] = (st or {}).get("here")
+        except Exception as e:
+            log(f"route plan unavailable: {e}")
+            res["here"] = None
+        return res
+    return fn
+
+
+JOB_KINDS["rest"] = (job_rest, "Weighing the rest site")
+
+_LINK_LABEL = {"rest": "Weighing the rest site in the game", "deckinfo": "Reading your deck in the game", "offer": "Ranking the cards on screen in the game", "shop": "Simulating the shop on screen in the game",
+               "event": "Simulating the event on screen in the game", "blessings": "Ranking the blessings on screen in the game",
+               "strategy": "Working out the route strategy"}
+
+
+def link_ask(body):
+    """The in-game mod opened a screen we can help with (card reward, shop, event, Ancient, map): start the matching
+    simulation with what the game shows right now. Returns the job id; the mod polls link_job."""
     LINK.seen(body)
     if not ST.gd:
         return 200, {"error": "Spire Companion is still reading the game data."}
     if not ST.save:
         return 200, {"error": "Spire Companion hasn't found your run's save yet."}
-    cards = LINK.clean_cards(body.get("cards"), 12)
-    if not cards:
-        return 400, {"error": "no cards"}
-    params = {"cards": cards, "take": 1, "live": LINK.clean_live(body.get("live")), "from": "game"}
-    running = RUNNING.get("offer")
-    if running and JOBS[running]["status"] == "running" and JOBS[running].get("params") != params:
-        STOPS[running].set()                     # a reroll, or a new reward: the old question no longer matters
-        RUNNING.pop("offer", None)
-    fn, label = JOB_KINDS["offer"]
-    return 200, {"job": start_job("offer", fn(params), "Ranking the cards on screen in the game", params)}
+    kind = body.get("kind") or "offer"
+    live = LINK.clean_live(body.get("live"))
+    if kind == "offer":
+        cards = LINK.clean_cards(body.get("cards"), 12)
+        if not cards:
+            return 400, {"error": "no cards"}
+        params = {"cards": cards, "take": 1, "live": live}
+    elif kind == "shop":
+        items = LINK.clean_shop(body.get("items"))
+        rc = body.get("removal_cost")
+        params = {"items": items, "gold": live.get("gold", ST.save["players"][0].get("gold", 0)),
+                  "removal_cost": int(rc) if isinstance(rc, (int, float)) and 0 <= rc < 10000 else None,
+                  "removal": isinstance(rc, (int, float)), "live": live}
+        if not items and params["removal_cost"] is None:
+            return 200, {"error": "nothing left to buy"}
+    elif kind == "event":
+        eid = str(body.get("event") or "")
+        if eid not in EV.load(lambda *a: None)["events"]:
+            return 200, {"error": "Spire Companion doesn't know this event yet."}
+        keys = [str(k)[:60] for k in (body.get("options") or [])[:12]]
+        params = {"event": eid, "options": keys, "live": live}
+    elif kind == "blessings":
+        relics = [str(r) for r in (body.get("relics") or [])[:8] if str(r).startswith("RELIC.") and len(str(r)) < 80]
+        if not relics:
+            return 200, {"error": "no blessings on screen"}
+        params = {"relics": relics, "live": live}
+    elif kind == "rest":
+        ids = [str(x)[:20].upper() for x in (body.get("options") or [])[:10] if str(x)]
+        heal = body.get("heal")
+        params = {"rest": ids, "heal": int(heal) if isinstance(heal, (int, float)) and 0 <= heal < 1000 else 0, "live": live}
+    elif kind == "deck":
+        kind = "deckinfo"
+        params = {"live": live}
+    elif kind == "map":
+        kind = "strategy"                          # works from the save: where you are and what's ahead
+        params = {"travelable": [[int(c.get("row", -1)), int(c.get("col", -1))] for c in (body.get("travelable") or [])[:12]
+                                 if isinstance(c, dict)]}
+    else:
+        return 400, {"error": "unknown kind"}
+    params["from"] = "game"
+    running = RUNNING.get(kind)
+    if running and JOBS[running]["status"] == "running" and JOBS[running].get("params") != params and kind != "strategy":
+        STOPS[running].set()                     # a reroll, a purchase, a new page: the old question no longer matters
+        RUNNING.pop(kind, None)
+    fn, _ = JOB_KINDS[kind]
+    return 200, {"job": start_job(kind, fn(params), _LINK_LABEL[kind], params), "kind": kind}
 
 
 def link_job(jid):
     j = JOBS.get(jid)
     if not j:
         return 404, {"error": "no such job"}
-    out = {"status": j["status"], "error": j["error"], "progress": j["log"][-1] if j["log"] else ""}
+    out = {"status": j["status"], "error": j["error"], "progress": j["log"][-1] if j["log"] else "", "kind": j["kind"]}
     r = j.get("result")
-    if j["status"] == "done" and r:
+    if j["status"] != "done":
+        return 200, out
+    if not r:
+        out.update(status="error", error="no result (is a run in progress?)")
+        return 200, out
+    k = j["kind"]
+    if k == "offer":
         out.update(verdict=r["verdict"], pick=r.get("pick"), ties=r.get("ties") or [], text=r.get("verdict_text"),
                    rows=[{"id": x["id"], "upg": 1 if x["upg"] else 0, "name": x["name"], "sim": x["sim"], "noise": x["noise"]}
-                         for x in r["rows"]])
+                         for x in r["rows"]], tiebreak=r.get("tiebreak"))
+    elif k == "shop":
+        out.update(rows=[{"kind": x["kind"], "id": x["id"], "upg": 1 if x.get("upg") else 0, "name": x["name"],
+                          "price": x["price"], "value": round(x["value"], 1), "buy": x["buy"]} for x in r["rows"]],
+                   bundle=r["bundle"], cost=r["cost"], left=r["left"], gold=r["gold"])
+    elif k in ("event", "blessings", "rest"):
+        rows = [{"key": x["key"], "title": x["title"], "value": round(x["total"], 1), "noise": round(x.get("noise") or 0, 1),
+                 "locked": x.get("locked")} for x in r["rows"]]
+        best = next((x for x in rows if not x["locked"]), None)
+        out.update(rows=rows, best=best["key"] if best else None)
+        if k == "rest":
+            sv = live_save(j.get("params") or {})
+            relics = {x.get("id") for x in sv["players"][0].get("relics") or []}
+            out["any_number"] = "RELIC.MINIATURE_TENT" in relics          # take every option that's worth something
+            here = r.get("here") or []
+            out["plan"] = [{"key": h["key"], "p_win": round(h["p_win"], 3)} for h in here]
+            if here and not out["any_number"]:
+                out["best"] = here[0]["key"]                              # the route planner's pick wins
+    elif k == "deckinfo":
+        out.update(r)
+    elif k == "strategy":
+        want = {f"{a},{b}" for a, b in (j.get("params") or {}).get("travelable", [])}
+        opts = [o for o in r.get("options", []) if not want or o["node"] in want]
+        if want and not opts:
+            out.update(status="stale")             # the save hasn't caught up with the map yet: ask again shortly
+            return 200, out
+        rows = []
+        for o in opts:
+            row, col = (int(x) for x in o["node"].split(","))
+            rows.append({"row": row, "col": col, "type": o["type"], "p_win": round(o["p_win"], 3), "value": round(o["value"], 3)})
+        out.update(rows=rows, best=[rows[0]["row"], rows[0]["col"]] if rows else None, p_win=r.get("p_win"))
     return 200, out
 
 
